@@ -1,0 +1,34 @@
+HASIL PEMERIKSAAN KWP WEBSITE DESKTOP V1
+
+Diperiksa melalui pratinjau browser desktop Chrome, viewport 1363 x 936.
+- Delapan bagian utama mengikuti urutan PDF final.
+- Lima tab diuji; hanya satu panel terlihat, berisi empat rincian lengkap.
+- Navigasi keyboard tab (Home/End) berfungsi.
+- Tombol Layanan Kami dan navigasi bagian berfungsi.
+- Posisi tujuan navigasi berada di bawah header, tidak tertutup navbar.
+- Tidak ditemukan overflow horizontal atau gambar rusak pada halaman yang dicek.
+- Dokumentasi survei dan konstruksi: foto serta tombol kembali berfungsi.
+- Kategori tanpa dokumentasi menampilkan keadaan kosong, bukan proyek rekaan.
+- Kembali dari dokumentasi kosong mempertahankan kategori layanan.
+- WhatsApp tanpa nomor lengkap menampilkan pemberitahuan, bukan membuka nomor salah.
+- Sintaks seluruh JavaScript diperiksa dengan node --check.
+- Jalur gambar, ikon, font, tautan halaman, dan anchor diperiksa.
+- Semua aset lokal. Script klasik, tanpa fetch/import/module, mendukung pembukaan HTML langsung.
+- Data proyek serta nomor WhatsApp tetap placeholder. Database/admin belum dikerjakan.
+
+PEMERIKSAAN TAMBAHAN V2 - ANIMASI
+- JavaScript motion.js dan main.js lolos node --check.
+- Tiga halaman memuat motion.js lokal; tidak memakai CDN atau dependensi baru.
+- Teks seluruh main pada ketiga HTML identik dengan V1.
+- Semua tautan aset lokal dan target anchor HTML tersedia.
+- Browser desktop: animasi entrance berakhir dan seluruh teks/tombol terlihat.
+- Navbar menggulung setelah scroll menjadi tombol logo 64 x 64 px di kiri.
+- Logo berhenti tegak setelah putaran transisi.
+- Klik langsung logo membuka menu tanpa mengubah posisi scroll.
+- Menu menutup saat memilih tautan, menekan Escape, atau klik di luar.
+- Kembali ke atas memulihkan navbar utuh; tinggi header tetap 86 px.
+- Tautan Layanan dan tab Sistem MEP berhasil diuji setelah perubahan.
+- Tidak ada overflow horizontal pada viewport desktop pengujian.
+- Tidak ditemukan error console dari aplikasi.
+- Preferensi reduced-motion ditangani pada CSS dan JavaScript.
+- Cakupan browser QA: desktop Chrome. Mobile terperinci tetap di luar scope.

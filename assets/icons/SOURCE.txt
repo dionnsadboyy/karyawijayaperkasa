@@ -1,0 +1,4 @@
+Lucide icons
+Source: https://github.com/lucide-icons/lucide/tree/main/icons
+License: ISC, see LICENSE.txt
+file-check-2.svg uses the canonical file-check icon. building-2.svg uses the canonical building icon.

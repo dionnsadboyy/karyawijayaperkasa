@@ -1,0 +1,14 @@
+CATATAN SUMBER DAN PENGGUNAAN - 30 NOVEMBER 2026
+
+Pexels: https://www.pexels.com/license/
+Foto stok yang dipilih tercantum sebagai Free pada halaman sumber. Lisensi mengizinkan penggunaan situs web dan perubahan foto. Jangan memberi kesan orang atau merek dalam foto mendukung KWP. Foto stok bukan bukti portofolio KWP.
+
+Unsplash: https://unsplash.com/license
+Foto yang dipilih tercantum di bawah Unsplash License, bukan Unsplash+. Sumber mengizinkan unduhan dan penggunaan komersial/nonkomersial. Hindari penjualan ulang foto tanpa perubahan berarti atau pembuatan layanan stok saingan.
+
+Setiap foto internet memiliki URL halaman sumber, fotografer, dan URL lisensi pada CSV/JSON. Pemilihan komposisi masih bersifat kandidat. Foto persis dalam PDF belum teridentifikasi secara terverifikasi. Kandidat internet tidak diklaim sebagai foto sumber asli PDF.
+
+Dokumentasi pengguna disalin dari berkas yang diberikan, tidak dibuat ulang. Pemetaan layanan mengikuti isi visual; nama proyek, peran KWP, dan izin publikasi tetap mengikuti pemilik dokumen. Tidak ada foto stok yang dicatat sebagai proyek KWP.
+
+Font Inter Tight: Google Fonts / SIL Open Font License. Lisensi lengkap menyertai berkas pada 04_font/OFL.txt.
+Sumber font: https://github.com/google/fonts/tree/main/ofl/intertight

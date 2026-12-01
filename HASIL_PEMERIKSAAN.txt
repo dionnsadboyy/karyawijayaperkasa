@@ -1,34 +1,46 @@
-HASIL PEMERIKSAAN KWP WEBSITE DESKTOP V1
+KWP FINAL V3 - HASIL PEMERIKSAAN
 
-Diperiksa melalui pratinjau browser desktop Chrome, viewport 1363 x 936.
-- Delapan bagian utama mengikuti urutan PDF final.
-- Lima tab diuji; hanya satu panel terlihat, berisi empat rincian lengkap.
-- Navigasi keyboard tab (Home/End) berfungsi.
-- Tombol Layanan Kami dan navigasi bagian berfungsi.
-- Posisi tujuan navigasi berada di bawah header, tidak tertutup navbar.
-- Tidak ditemukan overflow horizontal atau gambar rusak pada halaman yang dicek.
-- Dokumentasi survei dan konstruksi: foto serta tombol kembali berfungsi.
-- Kategori tanpa dokumentasi menampilkan keadaan kosong, bukan proyek rekaan.
-- Kembali dari dokumentasi kosong mempertahankan kategori layanan.
-- WhatsApp tanpa nomor lengkap menampilkan pemberitahuan, bukan membuka nomor salah.
-- Sintaks seluruh JavaScript diperiksa dengan node --check.
-- Jalur gambar, ikon, font, tautan halaman, dan anchor diperiksa.
-- Semua aset lokal. Script klasik, tanpa fetch/import/module, mendukung pembukaan HTML langsung.
-- Data proyek serta nomor WhatsApp tetap placeholder. Database/admin belum dikerjakan.
+LULUS: PEMERIKSAAN KODE DAN STRUKTUR
+- Syntax keempat JavaScript dicek dengan node --check.
+- CSS berhasil diparse: 260 aturan tingkat atas.
+- Tiga HTML: ID unik, tautan aset lokal dan anchor tersedia.
+- Isi main ketiga halaman identik dengan versi layout yang disetujui.
+- Satu footer baru per halaman. motion.js hanya dimuat satu kali.
+- Aset, font, lisensi, PDF dan storyboard tersedia di paket.
 
-PEMERIKSAAN TAMBAHAN V2 - ANIMASI
-- JavaScript motion.js dan main.js lolos node --check.
-- Tiga halaman memuat motion.js lokal; tidak memakai CDN atau dependensi baru.
-- Teks seluruh main pada ketiga HTML identik dengan V1.
-- Semua tautan aset lokal dan target anchor HTML tersedia.
-- Browser desktop: animasi entrance berakhir dan seluruh teks/tombol terlihat.
-- Navbar menggulung setelah scroll menjadi tombol logo 64 x 64 px di kiri.
-- Logo berhenti tegak setelah putaran transisi.
-- Klik langsung logo membuka menu tanpa mengubah posisi scroll.
-- Menu menutup saat memilih tautan, menekan Escape, atau klik di luar.
-- Kembali ke atas memulihkan navbar utuh; tinggi header tetap 86 px.
-- Tautan Layanan dan tab Sistem MEP berhasil diuji setelah perubahan.
-- Tidak ada overflow horizontal pada viewport desktop pengujian.
-- Tidak ditemukan error console dari aplikasi.
-- Preferensi reduced-motion ditangani pada CSS dan JavaScript.
-- Cakupan browser QA: desktop Chrome. Mobile terperinci tetap di luar scope.
+LULUS: 15 UJI INTERAKSI TERISOLASI
+Mencakup urutan/durasi semua bagian, navbar, pergantian kategori,
+klik tab cepat, keyboard, tautan ekosistem, kontak placeholder,
+footer, reduced motion, fallback layar kecil, tautan kategori langsung,
+dokumentasi proyek dan keadaan data kosong.
+Metode: emulasi DOM dengan pengganti geometri dan penjadwalan animasi.
+Metode ini tidak digunakan sebagai pengganti pemeriksaan visual berikut.
+
+LULUS: PEMERIKSAAN LANGSUNG CHROME DESKTOP
+- Cover dan semua bagian 2–8 ditinjau langsung, termasuk footer baru.
+- Tidak ada gambar rusak atau overflow horizontal pada viewport yang diuji.
+- Animasi judul per huruf dan durasi pembuka diperiksa pada pemuatan baru.
+- Hover kartu Kualitas menyorot panah pasangannya.
+- Semua tab tetap ada, hanya satu panel tampil dengan empat rincian.
+- Tinggi stage kategori 670px pada viewport uji. Klik langsung ganti kategori
+  mempertahankan scrollY 2976 dan posisi kemitraan 812,703125px.
+- Klik cepat dan keyboard End berakhir pada kategori yang sesuai.
+- Lima bingkai tahapan terbentuk dengan warna aslinya; teks terbaca.
+- Tombol kontak placeholder menampilkan pemberitahuan yang sesuai.
+- Footer charcoal mengikuti desain yang disetujui.
+- Kembali ke atas, menu logo, Escape dan putaran logo yang berhenti diuji.
+- Menu logo dibuka tanpa perubahan posisi scroll (374px sebelum/sesudah).
+- Proyek kosong MEP serta dokumentasi konstruksi dengan empat foto diuji.
+- Tidak ditemukan error console dari aplikasi pada origin pratinjau.
+
+CAKUPAN DAN BATAS
+Fokus desktop. Pengujian visual langsung memakai Chrome dengan lebar area
+konten 1348px. Perangkat pengguna dan browser lain belum diuji.
+Reduced motion dan fallback layar kecil lolos uji DOM; tata letak mobile
+terperinci belum menjadi scope. Nomor resmi WhatsApp masih placeholder.
+Tidak ada klaim sertifikasi eksternal atau skor performa yang tidak diukur.
+
+BERKAS HASIL
+quality-check/static-results.json
+quality-check/interaction-results.json
+quality-check/browser-results.json

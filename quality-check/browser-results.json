@@ -1,0 +1,27 @@
+{
+  "method": "Direct inspection and interaction in Chrome desktop via approved CUA browser; isolated DOM interaction tests separately.",
+  "content_width_css_px": 1348,
+  "checks": [
+    "Cover layout and local assets displayed, no broken images or horizontal overflow",
+    "Header entrance and photo entrance observed on fresh navigation; per-letter title delay present; CTA delay 5s duration 0.9s",
+    "Profile screenshot inspected; card delays 1.1,1.7,2.3,2.9 seconds",
+    "Values screenshot inspected; hovering quality card brightens paired arrow",
+    "Ecosystem screenshot inspected; four cards and three supplied images; clicking card reaches category",
+    "Services stage remains 670px; native click preserves scrollY 2976 and partnership viewport top 812.703125 before/after",
+    "Service tab keyboard End selects management; one panel visible with four complete items",
+    "Rapid successive tab changes finish at last requested category",
+    "Partnership photo and three full cards inspected; original sequential delays",
+    "Process five SVG borders show stroke-dashoffset 0 after entry; all five descriptions visible",
+    "Contact and charcoal footer inspected; placeholder phone unchanged",
+    "Placeholder WhatsApp shows notice instead of opening invalid destination",
+    "Back to top restores full navbar; orb stops at rotate 0deg; opening orb preserves scrollY 374; Escape closes",
+    "Unavailable MEP project shows empty state; return goes to layanan.html?kategori=mep",
+    "Construction project loads four photos and metadata placeholders; return goes to matching category",
+    "No application console errors from the preview origin"
+  ],
+  "limits": [
+    "Visual browser QA covers desktop Chrome only.",
+    "Reduced motion and small-screen fallback have isolated DOM tests; no device-specific visual certification.",
+    "No real WhatsApp destination tested because official number remains blank."
+  ]
+}

@@ -1,0 +1,35 @@
+[
+  {
+    "file": "detail-proyek.html",
+    "status": "PASS",
+    "checks": [
+      "unique ids",
+      "local assets and anchors",
+      "main text unchanged",
+      "single new footer",
+      "motion.js loaded once"
+    ]
+  },
+  {
+    "file": "index.html",
+    "status": "PASS",
+    "checks": [
+      "unique ids",
+      "local assets and anchors",
+      "main text unchanged",
+      "single new footer",
+      "motion.js loaded once"
+    ]
+  },
+  {
+    "file": "layanan.html",
+    "status": "PASS",
+    "checks": [
+      "unique ids",
+      "local assets and anchors",
+      "main text unchanged",
+      "single new footer",
+      "motion.js loaded once"
+    ]
+  }
+]

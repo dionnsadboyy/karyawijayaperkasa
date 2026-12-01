@@ -68,7 +68,10 @@
       tab.tabIndex = selected ? 0 : -1;
       if (selected && options.focus) tab.focus({preventScroll: true});
     });
-    panels.forEach(panel => { panel.hidden = panel.id !== `panel-${id}`; });
+    const target = document.getElementById(`panel-${id}`);
+    const showPanel = () => panels.forEach(panel => { panel.hidden = panel !== target; });
+    if (window.KWP_MOTION && options.updateURL) window.KWP_MOTION.switchService(target, showPanel);
+    else showPanel();
     const service = data.services.find(item => item.id === id);
     const projectLink = document.querySelector('[data-nav="proyek"]');
     if (projectLink && service) {
@@ -100,7 +103,7 @@
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       if (activateService(link.dataset.selectService, {updateURL: true})) {
         event.preventDefault();
-        document.querySelector('#layanan').scrollIntoView({behavior: 'smooth', block: 'start'});
+        document.querySelector('#layanan').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
       }
     });
   });

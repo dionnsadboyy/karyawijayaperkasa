@@ -1,0 +1,65 @@
+{
+  "method": "Isolated DOM emulation, not real browser visual QA. Geometry and animation scheduling are test doubles.",
+  "checks": [
+    {
+      "test": "Desktop: initial structure, full category names and exact local data",
+      "status": "PASS"
+    },
+    {
+      "test": "Every approved section has correct reveal order and ending duration",
+      "status": "PASS"
+    },
+    {
+      "test": "Fast scroll completes sections; returning does not replay entrance",
+      "status": "PASS"
+    },
+    {
+      "test": "Navbar scroll, one logo, open, Escape, click outside, restore at top",
+      "status": "PASS"
+    },
+    {
+      "test": "All category changes retain exactly one panel and matching project route",
+      "status": "PASS"
+    },
+    {
+      "test": "Rapid successive tab clicks settle on the last request",
+      "status": "PASS"
+    },
+    {
+      "test": "Keyboard Home, End and arrow keys select matching categories",
+      "status": "PASS"
+    },
+    {
+      "test": "Ecosystem card chooses its category and scrolls to services",
+      "status": "PASS"
+    },
+    {
+      "test": "Placeholder WhatsApp never opens an invalid phone number",
+      "status": "PASS"
+    },
+    {
+      "test": "Footer links and smooth return to top",
+      "status": "PASS"
+    },
+    {
+      "test": "Reduced motion: no entrance, static content, instant back to top",
+      "status": "PASS"
+    },
+    {
+      "test": "Small-screen fallback uses ordinary menu and visible content",
+      "status": "PASS"
+    },
+    {
+      "test": "Direct service URL retains selected category",
+      "status": "PASS"
+    },
+    {
+      "test": "Existing project documentation and category-specific return link",
+      "status": "PASS"
+    },
+    {
+      "test": "Unavailable project category shows empty state without fake data",
+      "status": "PASS"
+    }
+  ]
+}

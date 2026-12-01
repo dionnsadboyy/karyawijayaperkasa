@@ -1,44 +1,61 @@
-KWP WEBSITE DESKTOP V2 - ANIMASI
+KWP WEBSITE DESKTOP FINAL V3
 HTML + CSS + JAVASCRIPT MURNI
 
-CARA MEMBUKA DI WINDOWS
-1. Ekstrak seluruh ZIP ke satu folder.
-2. Klik dua kali BUKA_WEBSITE.bat atau buka index.html langsung dengan Chrome/Edge.
-3. Jangan membuka HTML dari dalam ZIP yang belum diekstrak.
+CARA MEMBUKA
+1. Ekstrak seluruh ZIP ke folder baru.
+2. Buka index.html dengan Chrome/Edge atau klik BUKA_WEBSITE.bat.
+3. Tidak perlu npm, instalasi, database, atau server lokal.
 
-Tidak perlu npm, instalasi, akun, database, atau server lokal.
-Foto, logo, font, CSS, ikon, dan JavaScript sudah lokal. Internet hanya diperlukan
-untuk membuka WhatsApp setelah nomor resmi diisi.
+PAKET INI SUDAH LENGKAP
+Gunakan isi folder V3 sebagai satu paket. CSS dan JavaScript animasi bekerja
+bersama. Jangan menimpa hanya satu file ke folder versi lama.
+Semua foto, logo, font, ikon dan script sudah lokal.
 
-PETA FILE
-index.html                  Halaman utama: cover, profil, pilar, ekosistem,
-                            layanan bertab, kemitraan, tahapan, dan kontak.
-layanan.html                Akses langsung lima tab layanan yang sama, diikuti
-                            kemitraan, tahapan kerja, dan kontak.
-detail-proyek.html          Template dokumentasi proyek dengan dua kumpulan foto.
-assets/css/style.css        Gaya bersama seluruh halaman.
-assets/js/data.js           Data layanan, proyek placeholder, dan konfigurasi kontak.
-assets/js/main.js           Navigasi, lima tab kategori, binding isi layanan, dan kontak.
-assets/js/motion.js         Animasi cover dan navbar desktop yang menggulung.
-assets/js/detail.js         Pemilihan serta tampilan dokumentasi proyek.
-assets/images/              Foto dari paket aset yang dipilih, versi WebP lokal.
-assets/logos/               Logo KWP dari berkas asli.
-assets/fonts/               Inter Tight beserta lisensi OFL.
-assets/icons/               Ikon garis Lucide beserta lisensi ISC.
-referensi/                  PDF final, jejak sumber foto, dan catatan penggunaan.
+ISI UTAMA
+index.html                Cover sampai Hubungi Kami dan footer.
+layanan.html              Akses langsung ke lima kategori layanan.
+detail-proyek.html        Dokumentasi proyek, terpisah dari layanan.
+assets/css/style.css      Layout, animasi masuk, hover dan footer.
+assets/js/main.js         Data binding, tab kategori, kontak dan navigasi dasar.
+assets/js/motion.js       Pemicu scroll, typing, navbar dan pergantian kategori.
+assets/js/data.js         Data sementara layanan, proyek dan nomor WhatsApp.
+assets/js/detail.js       Isi halaman dokumentasi proyek.
+assets/images/            Foto lokal dari paket aset yang disetujui.
+assets/logos/             Logo asli KWP.
+assets/fonts/             Font Inter Tight beserta lisensinya.
+assets/icons/             Ikon Lucide beserta lisensinya.
+referensi/                PDF final, sumber aset dan storyboard ACC.
+quality-check/            Hasil pemeriksaan kode dan interaksi.
+HASIL_PEMERIKSAAN.txt      Ringkasan pengujian dan cakupannya.
 
-ACUAN DESAIN
-referensi/KWP_PDF_Final.pdf adalah acuan utama. Susunan bagian dan seluruh isi
-layanan mengikuti PDF. HTML memakai elemen teks, gambar, dan ikon terpisah;
-bukan satu gambar slide yang ditempel sebagai halaman.
+RANCANGAN ANIMASI
+Cover: navbar turun 1,2 detik, foto naik 1,65 detik, judul diketik per huruf,
+subtitle dari kiri, motto dan tombol menyusul. Pembuka selesai sekitar 5,9 detik.
+Scroll lewat 100px: navbar menggulung ke kiri menjadi tombol logo.
+Transisi dan putaran logo 1,05 detik, lalu logo berhenti tegak.
+Klik logo membuka menu. Escape, klik luar, atau pilih tautan menutup menu.
+Kembali dekat atas mengembalikan navbar utuh.
 
-Fokus versi ini adalah desktop. Sudah ada tata letak cadangan layar kecil,
-tetapi pengembangan mobile terperinci tetap dapat dikerjakan sesudah desktop.
+Profil: foto dari kiri, empat kartu dari kanan berurutan; sekitar 4,5 detik.
+Nilai: tiga panah dan kartu pasangannya menyusul; sekitar 4,5 detik.
+Ekosistem: empat kartu sesuai urutan baca, foto terungkap bertahap; 4,5 detik.
+Layanan: masuk awal 4,5 detik, pergantian kategori 1,3 detik.
+Kemitraan: foto terungkap dari kiri, tiga skema berurutan; 4,6 detik.
+Tahapan: lima bingkai, ikon, nomor dan penghubung berurutan; 5,4 detik.
+Kontak: foto, judul, lima baris informasi, tombol terakhir; 4,8 detik.
+Footer: garis aksen, logo, navigasi dan copyright; 3,2 detik.
 
-LAYANAN
-Lima kategori berada di satu area. Hanya satu kategori tampil pada satu waktu.
-Empat rincian tiap kategori tetap lengkap. Model Kemitraan langsung menyusul
-setelah kategori; tidak ada section Dokumentasi Proyek Terkait di bawahnya.
+Setiap bagian mulai saat masuk layar dan berjalan satu kali per kunjungan.
+Scroll tetap bebas. Fokus keyboard mengakhiri animasi bagian agar tautan
+langsung terlihat. Pengaturan reduced motion perangkat dihormati.
+Desain detail mobile masih di luar scope; ada fallback menu dan layout kecil.
+
+LAYANAN DAN PROYEK
+Empat rincian tiap kategori tetap lengkap. Hanya satu kategori tampil.
+Model Kemitraan langsung mengikuti bagian kategori layanan.
+Tidak ada halaman detail layanan atau tambahan Dokumentasi Proyek Terkait.
+Foto proyek berasal dari berkas yang diberikan. Metadata masih placeholder.
+Kategori tanpa dokumentasi menampilkan keadaan kosong, tanpa data karangan.
 
 Contoh tautan:
 layanan.html?kategori=survei
@@ -46,49 +63,23 @@ layanan.html?kategori=konstruksi
 layanan.html?kategori=arsitektural
 layanan.html?kategori=mep
 layanan.html?kategori=manajemen
-
-DOKUMENTASI PROYEK
 detail-proyek.html?id=survei-lapangan
 detail-proyek.html?id=konstruksi-lapangan
 
-Foto dokumentasi berasal dari berkas pengguna. Nama proyek, lokasi, klien,
-waktu, dan peran perusahaan masih placeholder. Data tidak dikarang.
-Tidak ada halaman detail layanan terpisah, login, admin, atau database.
+KONTAK
+Nomor tampilan masih 0851-5671-XXXX. Isi config.whatsappNumber pada data.js
+dengan nomor resmi berformat internasional, lalu isi whatsappDisplay.
+Selama nomor resmi belum diisi, tombol memberikan pemberitahuan dan tidak
+membuka nomor yang tidak valid. Pengguna tetap mengirim pesan dari WhatsApp.
 
-MENGISI WHATSAPP
-Buka assets/js/data.js dengan editor teks.
-Di dalam config, isi whatsappNumber dengan nomor internasional resmi, misalnya
-62 diikuti nomor lengkap tanpa spasi. Isi juga whatsappDisplay jika diperlukan.
-Jangan menyalin nomor contoh sebagai nomor perusahaan.
-Selama whatsappNumber kosong, tombol menampilkan pemberitahuan dan tidak
-membuka nomor yang tidak benar. Website hanya menyiapkan pesan WhatsApp;
-pengunjung tetap harus menekan Kirim di WhatsApp.
+PENGUBAHAN DATA
+Isi layanan/proyek/kontak ada di assets/js/data.js. Teks profil, nilai,
+ekosistem, kemitraan, tahapan dan kontak juga tersedia pada HTML untuk fallback.
+Perubahan isi utama sebaiknya diselaraskan dengan fallback HTML.
+Data baru yang jauh lebih panjang perlu dicek lagi pada desktop dan mobile.
+Tidak ada login, admin, database, atau pengiriman formulir di versi ini.
 
-MENGUBAH ISI
-Untuk rincian layanan yang tampil dengan JavaScript aktif, ubah services pada
-assets/js/data.js. Untuk data proyek, ubah projects pada file yang sama.
-Foto proyek mengacu pada nama berkas tanpa ekstensi, misalnya i01.
-Teks profil, nilai, kemitraan, dan tahapan ada langsung pada HTML.
-Gaya menggunakan variabel warna di bagian atas assets/css/style.css.
-
-SUMBER ASET
-Foto stok memakai kandidat dalam paket aset, tidak diklaim sebagai foto persis
-dari PDF atau sebagai bukti proyek KWP. Dokumentasi lapangan dipisahkan dari
-foto ilustrasi. Jejak sumber setiap foto ada pada referensi/sumber-aset.json.
-Font dan ikon menyertakan lisensi masing-masing.
-
-PENAYANGAN NANTI
-File dapat diunggah sebagai situs statis setelah foto, data proyek, dan kontak
-final. Versi ini diberikan sebagai ZIP lokal; tidak diterbitkan ke hosting.
-
-ANIMASI V2
-Beranda: foto zoom 104% ke 100%, lalu judul, subtitle, motto, dan tombol
-muncul berurutan. Durasi total sekitar 0,9 detik. Tidak ada layar loading.
-Desktop di atas 980px: navbar utuh saat di atas. Lewat 100px scroll, menu
-menggulung ke kiri menjadi tombol logo 64px. Logo berputar satu kali saat
-transisi lalu diam tegak. Klik logo membuka menu ke kanan. Klik lagi, klik
-di luar, pilih tautan, atau Escape untuk menutup. Kembali dekat bagian atas
-mengembalikan navbar lengkap. Tinggi header tetap sehingga konten tidak meloncat.
-Preferensi perangkat untuk mengurangi gerakan dihormati. Tanpa JavaScript,
-konten dan navbar dasar tetap tersedia. Navigasi layar kecil tetap memakai
-menu biasa; animasi menggulung difokuskan pada desktop sesuai scope.
+HASIL UJI
+Lihat HASIL_PEMERIKSAAN.txt. Browser yang dicek: Chrome desktop.
+Pengujian di perangkat pengguna dan browser lain belum dilakukan.
+Tidak ada penerbitan ke hosting dalam pekerjaan ini.

@@ -1,0 +1,26 @@
+{
+  "browser": "Chrome desktop, cloud preview",
+  "viewport_width_observed": 1363,
+  "verified": [
+    "Login layout, password visibility, and navigation to dashboard",
+    "Dashboard has empty data and zero counts",
+    "No horizontal overflow or broken images on dashboard",
+    "Project form prevents saving until a service exists",
+    "Add, reorder, and save service details",
+    "View service detail dialog",
+    "Edit service and save inactive status",
+    "Search with no results and status filter"
+  ],
+  "fixed_during_review": [
+    "First detail could not be added while empty-state paragraph was present. Selector corrected and regression checks pass."
+  ],
+  "not_completed": [
+    "Real-browser image file selection and decoding",
+    "Real-browser end-to-end project create/edit/delete",
+    "Responsive viewport and reduced-motion visual checks"
+  ],
+  "limitation": "Browser transport interrupted during file chooser verification. Subsequent browser access was rejected by automatic approval review. No further browser retry attempted.",
+  "alternative_checks": "19 isolated DOM flow tests cover project CRUD, relation guard, filters, gallery ordering/captions, and file validation. Image decoding/Canvas mocked explicitly.",
+  "public_site_files_compared": 90,
+  "public_site_files_changed": 0
+}

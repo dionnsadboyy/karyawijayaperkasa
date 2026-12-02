@@ -1,0 +1,83 @@
+{
+  "passed": 19,
+  "failed": 0,
+  "scope": "Isolated happy-dom UI flows. Image decoding and Canvas mocked; does not replace real-browser upload verification.",
+  "results": [
+    {
+      "name": "Project creation disabled until a service exists",
+      "passed": true
+    },
+    {
+      "name": "Service form persists correct shape and redirects to list",
+      "passed": true
+    },
+    {
+      "name": "Project form persists every agreed business field",
+      "passed": true
+    },
+    {
+      "name": "List escapes user-supplied markup",
+      "passed": true
+    },
+    {
+      "name": "Related project blocks delete confirmation in the UI",
+      "passed": true
+    },
+    {
+      "name": "Edit form restores existing project fields",
+      "passed": true
+    },
+    {
+      "name": "Editing project preserves identifier and does not duplicate record",
+      "passed": true
+    },
+    {
+      "name": "Project search displays no-results message",
+      "passed": true
+    },
+    {
+      "name": "Status filter hides nonactive projects",
+      "passed": true
+    },
+    {
+      "name": "Read detail modal contains correct project metadata",
+      "passed": true
+    },
+    {
+      "name": "Confirmed project deletion removes record",
+      "passed": true
+    },
+    {
+      "name": "Service deletion works after related projects are removed",
+      "passed": true
+    },
+    {
+      "name": "Dashboard totals return to zero after deletion",
+      "passed": true
+    },
+    {
+      "name": "Missing record shows recovery message instead of editing blank data",
+      "passed": true
+    },
+    {
+      "name": "Valid photo inputs add two preview entries (mocked image decoding)",
+      "passed": true
+    },
+    {
+      "name": "Photo reordering keeps each caption with its photo",
+      "passed": true
+    },
+    {
+      "name": "Removing photo updates gallery and cover designation",
+      "passed": true
+    },
+    {
+      "name": "Unsupported photo type shows error and does not add gallery entry",
+      "passed": true
+    },
+    {
+      "name": "Project save includes ordered photo captions",
+      "passed": true
+    }
+  ]
+}

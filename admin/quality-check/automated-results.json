@@ -1,0 +1,79 @@
+{
+  "passed": 18,
+  "failed": 0,
+  "scope": "Node VM storage adapter and isolated happy-dom interactions, plus static checks. Separate from real-browser verification.",
+  "results": [
+    {
+      "name": "Default data is empty without seed records",
+      "passed": true
+    },
+    {
+      "name": "Project requires a real service",
+      "passed": true
+    },
+    {
+      "name": "Required service title is validated",
+      "passed": true
+    },
+    {
+      "name": "Create service and isolate returned values",
+      "passed": true
+    },
+    {
+      "name": "Create project related to service",
+      "passed": true
+    },
+    {
+      "name": "Prevent deletion of service used by a project",
+      "passed": true
+    },
+    {
+      "name": "Persist data across adapter reload",
+      "passed": true
+    },
+    {
+      "name": "Edit retains same identifier",
+      "passed": true
+    },
+    {
+      "name": "Storage failure leaves existing data intact",
+      "passed": true
+    },
+    {
+      "name": "Deleting project releases service relation",
+      "passed": true
+    },
+    {
+      "name": "Unknown identifiers cannot create phantom updates",
+      "passed": true
+    },
+    {
+      "name": "Invalid stored JSON falls back to empty",
+      "passed": true
+    },
+    {
+      "name": "Add first detail works with empty-state text present",
+      "passed": true
+    },
+    {
+      "name": "Detail reordering preserves unsaved text",
+      "passed": true
+    },
+    {
+      "name": "Remove all details restores empty state safely",
+      "passed": true
+    },
+    {
+      "name": "Live preview inserts title as text, never markup",
+      "passed": true
+    },
+    {
+      "name": "CSS parses without syntax errors",
+      "passed": true
+    },
+    {
+      "name": "All local links, scripts, fonts, images and labels resolve",
+      "passed": true
+    }
+  ]
+}

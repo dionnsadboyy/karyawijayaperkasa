@@ -1,0 +1,51 @@
+{
+  "status": "prepared-not-deployed",
+  "repository": "dionnsadboyy/karyawijayaperkasa",
+  "base_commit": "37b95144130c74dc963452b275fbf138c77e37ce",
+  "database": {
+    "name": "kwp-db",
+    "id": "c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23",
+    "created_verified": true,
+    "schema_execution_verified": false,
+    "binding_verified": false
+  },
+  "initial_content": "Import five approved services and two documentation projects with original photo bytes before first account setup.",
+  "code": {
+    "authentication": true,
+    "admin_crud": true,
+    "public_content_integration": true,
+    "photo_storage": "D1 inline by default, R2 adapter optional",
+    "secret_values_committed": false,
+    "initial_content_import": true
+  },
+  "validation": {
+    "backend_tests_passed": 22,
+    "frontend_integration_tests_passed": 12,
+    "failed": 0,
+    "database_engine": "real local SQLite via Node sqlite",
+    "interface_engine": "isolated happy-dom; not a live browser",
+    "real_asset_import_tests_passed": 7,
+    "total_tests_passed": 41
+  },
+  "pending": [
+    "Reconnect browser extension",
+    "Verify/apply schema in live D1",
+    "Set DB binding on existing Pages project",
+    "Create SESSION_SECRET and SETUP_TOKEN in Cloudflare secret settings",
+    "Commit and push tested integration to the correct GitHub account",
+    "Verify deployment and live API",
+    "User creates first admin account privately"
+  ],
+  "blockers": [
+    "Browser extension disconnected after console action timed out; table execution is not confirmed.",
+    "Connected GitHub account is read-only for this repository; CLI push has no GitHub credentials. Browser connection is required to use the already signed-in repository owner."
+  ],
+  "photo_import": {
+    "verified_against_zip": true,
+    "photo_references": 17,
+    "unique_photos": 15,
+    "byte_identical": true,
+    "live_import_verified": false,
+    "inline_photos_per_record_limit_bytes": 1800000
+  }
+}

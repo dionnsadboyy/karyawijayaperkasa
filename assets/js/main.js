@@ -1,6 +1,7 @@
 /* Script klasik agar tetap berjalan saat index.html dibuka langsung. */
-(() => {
+(async () => {
   'use strict';
+  await window.KWP_CMS_READY;
   const data = window.KWP_DATA;
   const tabs = [...document.querySelectorAll('[data-category]')];
   const panels = [...document.querySelectorAll('.service-panel')];
@@ -75,7 +76,7 @@
     const service = data.services.find(item => item.id === id);
     const projectLink = document.querySelector('[data-nav="proyek"]');
     if (projectLink && service) {
-      projectLink.href = `detail-proyek.html?id=${encodeURIComponent(service.project || service.id)}`;
+      projectLink.href = service.project ? `detail-proyek.html?id=${encodeURIComponent(service.project)}` : `detail-proyek.html?layanan=${encodeURIComponent(service.id)}`;
     }
     if (options.updateURL) {
       const url = new URL(location.href);
@@ -107,7 +108,8 @@
       }
     });
   });
-  activateService(new URLSearchParams(location.search).get('kategori') || 'survei');
+  const requestedService=new URLSearchParams(location.search).get('kategori');
+  activateService(data.aliases?.[requestedService] || (validServices.has(requestedService)?requestedService:data.services[0]?.id));
 
   const contactNumber = () => {
     let number = String(data.config.whatsappNumber || '').replace(/[\s()+.-]/g, '');

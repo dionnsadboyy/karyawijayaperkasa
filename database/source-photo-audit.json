@@ -1,0 +1,99 @@
+{
+  "source_archive": "KWP_Website_Final_V3_Semua_Animasi.zip",
+  "services": 5,
+  "projects": 2,
+  "photo_references": 17,
+  "unique_photos": 15,
+  "photos": [
+    {
+      "file": "e04.webp",
+      "bytes": 323584,
+      "sha256": "a0a362206478b9159324d86ebd147a35464acec3bfc626c3de529de4ef222470",
+      "matches_final_zip": true
+    },
+    {
+      "file": "e06.webp",
+      "bytes": 689098,
+      "sha256": "174924dc218052038647f0a214ab8b9fc29d79ed952aae2e9ed596ca74221eba",
+      "matches_final_zip": true
+    },
+    {
+      "file": "e07.webp",
+      "bytes": 136804,
+      "sha256": "b40e253e82df120b38194aefe2bd07ceb96ae03ecfa4f51fe4912daa80e5be32",
+      "matches_final_zip": true
+    },
+    {
+      "file": "e08.webp",
+      "bytes": 175168,
+      "sha256": "1cd4286b005d0cf6521aaed47076fa244f0fc165f9c6726f25bf7cf47bb50f64",
+      "matches_final_zip": true
+    },
+    {
+      "file": "e09.webp",
+      "bytes": 157210,
+      "sha256": "7a2005429613290cc5dfa17a853ba1d96243aa7377a72cc566337151b0cebc74",
+      "matches_final_zip": true
+    },
+    {
+      "file": "e10.webp",
+      "bytes": 405532,
+      "sha256": "837ade7fcca968cea04750d0cffc220cbc89e6f02a1a7ded9eb69d2525e71916",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i01.webp",
+      "bytes": 550434,
+      "sha256": "87dc07dcf7ba92084634af79eaf9e6f396c8371265aa6b8630ddf1b35c5d7895",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i02.webp",
+      "bytes": 412028,
+      "sha256": "6cdb647c40ef45b42af14857f9818833886bd54d40fa86d1bbe379191f67d590",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i03.webp",
+      "bytes": 157642,
+      "sha256": "c2564c1b187ee74d09099cbe86c619e42c914a63fe4b83c568d61be35f50a673",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i04.webp",
+      "bytes": 124300,
+      "sha256": "35aa4590e75bf1c6a4ea2edaa7871defe32bc0dee19f06660d43c86c7a270a72",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i06.webp",
+      "bytes": 228228,
+      "sha256": "dc3aa01997f621b01f71c048503f5b85144f414a523cdfc35a140cd9738a632c",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i07.webp",
+      "bytes": 214546,
+      "sha256": "bbc63e89769758503b03bb2fc6d3e49a98d9b7c6c84d230397ac6111cd78e13e",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i09.webp",
+      "bytes": 406894,
+      "sha256": "004c5baa5b92ae727c61f04026fcb963e62a1b2f70054556c126b11f8782c276",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i10.webp",
+      "bytes": 445808,
+      "sha256": "4cf446767baddcddb1159d151c6ac9a8a7ff8fa48c74dd698711234b096819ab",
+      "matches_final_zip": true
+    },
+    {
+      "file": "i11.webp",
+      "bytes": 212928,
+      "sha256": "e0787fba87c0eeff59065ac0658eba9a9987c16aab31a01c0fea138f9ad759f5",
+      "matches_final_zip": true
+    }
+  ]
+}

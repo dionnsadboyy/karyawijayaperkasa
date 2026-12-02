@@ -1,6 +1,7 @@
 /* Animasi sesuai storyboard ACC. HTML tetap terbaca tanpa JavaScript. */
-(() => {
+(async () => {
   'use strict';
+  await window.KWP_CMS_READY;
   const desktop = matchMedia('(min-width: 981px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = 'cubic-bezier(.22,1,.36,1)';

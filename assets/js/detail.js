@@ -1,23 +1,27 @@
-(() => {
+(async () => {
   'use strict';
+  await window.KWP_CMS_READY;
   const data = window.KWP_DATA;
-  const id = new URLSearchParams(location.search).get('id') || 'survei-lapangan';
-  const project = data.projects.find(item => item.id === id);
+  const query = new URLSearchParams(location.search);
+  const requestedId = query.get('id');
+  const requestedService = data.aliases?.[query.get('layanan')] || query.get('layanan') || (!data.projectAliases?.[requestedId] && data.aliases?.[requestedId]);
+  const id = requestedService ? null : data.projectAliases?.[requestedId] || requestedId || data.projects[0]?.id;
+  const project = requestedService ? null : data.projects.find(item => item.id === id);
   const body = document.querySelector('#project-body');
   const title = document.querySelector('#project-title');
   const subtitle = document.querySelector('#project-subtitle');
   const back = document.querySelector('#back-service');
   if (!project) {
-    title.textContent = 'Dokumentasi Belum Tersedia';
-    subtitle.textContent = 'Pilih dokumentasi yang tersedia atau kembali ke layanan KWP.';
+    title.textContent = data.backendUnavailable ? 'Dokumentasi belum dapat dimuat' : 'Dokumentasi Belum Tersedia';
+    subtitle.textContent = data.backendUnavailable ? 'Silakan coba kembali atau hubungi tim KWP.' : 'Pilih dokumentasi yang tersedia atau kembali ke layanan KWP.';
     const box = document.createElement('div');
     box.className = 'empty-project';
     const heading = document.createElement('h2');
-    heading.textContent = 'Data proyek belum tersedia';
+    heading.textContent = data.backendUnavailable ? 'Koneksi data belum tersedia' : 'Data proyek belum tersedia';
     const text = document.createElement('p');
-    text.textContent = 'Belum ada dokumentasi untuk pilihan ini.';
+    text.textContent = data.backendUnavailable ? 'Dokumentasi akan tampil kembali setelah koneksi pulih.' : 'Belum ada dokumentasi untuk pilihan ini.';
     box.append(heading, text); body.replaceChildren(box);
-    const service = data.services.find(item => item.id === id);
+    const service = data.services.find(item => item.id === (requestedService || id));
     if (service) back.href = `layanan.html?kategori=${encodeURIComponent(service.id)}`;
     document.title = 'Dokumentasi Belum Tersedia | KWP';
     return;
@@ -35,13 +39,13 @@
     const row = document.createElement('div');
     const dt = document.createElement('dt');dt.textContent = label;
     const dd = document.createElement('dd');dd.textContent = value;
-    row.append(dt,dd);metadata.append(row);
+    if(value){row.append(dt,dd);metadata.append(row);}
   });
   const gallery = document.createElement('div');gallery.className = 'project-gallery';
   project.photos.forEach(([imageId,caption]) => {
     const figure = document.createElement('figure');
     const image = document.createElement('img');
-    image.src = `assets/images/${imageId}.webp`;image.alt = caption;image.loading = 'lazy';image.decoding = 'async';
+    image.src = data.cms ? imageId : `assets/images/${imageId}.webp`;image.alt = caption;image.loading = 'lazy';image.decoding = 'async';
     const label = document.createElement('figcaption');label.textContent = caption;
     figure.append(image,label);gallery.append(figure);
   });

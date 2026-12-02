@@ -7,3 +7,11 @@ id_rsa
 Thumbs.db
 .vscode/
 .idea/
+
+# Local credentials and test dependencies
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+node_modules/
+__pycache__/

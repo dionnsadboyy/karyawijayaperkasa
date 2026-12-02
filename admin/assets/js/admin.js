@@ -1,4 +1,4 @@
-(function(){
+(async function(){
  'use strict';
  const S=window.KWPAdminStore;
  const page=document.body.dataset.page;
@@ -37,7 +37,7 @@
  function hydrate(scope=document){scope.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));}
  function toast(message,error=false){const el=$('.toast');if(!el)return;el.textContent=message;el.classList.toggle('error',error);el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,5000);}
  function badge(active){return `<span class="badge${active?'':' off'}">${active?'Aktif':'Nonaktif'}</span>`;}
- function safePhoto(path){return typeof path==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path)?path:'';}
+ function safePhoto(path){return typeof path==='string'&&(/^(?:\/assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpg|jpeg)|\/api\/media\/[a-f0-9-]+\.(?:webp|png|jpg))$/.test(path)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path))?path:'';}
  function thumb(row){const src=safePhoto(row.foto?.[0]?.path);return src?`<img class="thumb" src="${src}" alt="" loading="lazy">`:`<span class="thumb-fallback">${icon('image')}</span>`;}
  function empty(title,copy,href='',label='',compact=false){return `<div class="empty${compact?' compact':''}"><span>${icon('folder')}</span><h3>${title}</h3><p>${copy}</p>${href?`<a class="button small" href="${href}">${icon('plus')}${label}</a>`:''}</div>`;}
  function sortedServices(){return S.list('layanan').sort((a,b)=>Number(a.urutan)-Number(b.urutan));}
@@ -45,12 +45,30 @@
  document.addEventListener('click',e=>{if(e.target.closest('[data-close-modal]'))$('#modal').close();});
  $('#modal')?.addEventListener('click',e=>{if(e.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#modal').close();}});
  hydrate();
- if(page==='login'){
+ if(page==='login'||page==='setup'){
   $('#toggle-password').addEventListener('click',()=>{const visible=$('#password').type==='password';$('#password').type=visible?'text':'password';$('#toggle-password').setAttribute('aria-pressed',String(visible));$('#toggle-password').setAttribute('aria-label',visible?'Sembunyikan kata sandi':'Tampilkan kata sandi');$('#toggle-password').innerHTML=icon(visible?'eye-off':'eye');});
-  $('#login-form').addEventListener('submit',e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;$('#password').value='';window.location.href='dashboard.html';});
-  return;
+  const errorBox=$('#login-error');
+  const showError=error=>{errorBox.textContent=error.message;errorBox.hidden=false;};
+  try{const status=await S.request('/api/status');
+   if(page==='login'&&!status.initialized){$('#setup-link').hidden=!status.setupEnabled;showError(new Error(status.setupEnabled?'Akun admin belum dibuat. Lanjutkan penyiapan akun pertama.':'Penyiapan akun admin belum selesai.'));}
+   if(page==='setup'&&status.initialized){location.replace('login.html');return;}
+   if(page==='setup'&&!status.setupEnabled){showError(new Error('Penyiapan belum diaktifkan oleh pengelola website.'));$('.login-submit').disabled=true;}
+  }catch(error){showError(error);}
+  $('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;errorBox.hidden=true;const button=$('.login-submit');button.disabled=true;
+   try{const data={email:$('#email').value.trim(),password:$('#password').value};
+    if(page==='setup'){data.nama=$('#nama-admin').value.trim();data.setupKey=$('#setup-key').value;if(data.password!==$('#password-confirm').value)throw new Error('Konfirmasi kata sandi belum sesuai.');
+     if(window.KWPImportExisting){const label=button.textContent;await window.KWPImportExisting.run(data.setupKey,progress=>button.textContent=`Memindahkan konten ${progress.done}/${progress.total}...`);button.textContent=label;}
+    }
+    await S.request('/api/auth/'+(page==='setup'?'setup':'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});$('#password').value='';location.replace('dashboard.html');
+   }catch(error){showError(error);button.disabled=false;button.textContent=page==='setup'?'Buat akun admin':'Masuk';}
+  });return;
  }
- if(!S.available()){$('.preview-note').insertAdjacentHTML('afterend','<p class="storage-warning">Penyimpanan browser tidak tersedia. Form masih dapat dilihat, tetapi data uji tidak dapat disimpan.</p>');}
+ try{await S.refresh();}catch(error){
+  if(error.status===401){location.replace('login.html');return;}
+  $('#main').innerHTML='<section class="panel"><h1>Data belum dapat dimuat</h1><p class="field-help" id="load-error"></p><button type="button" class="button" id="retry-load" style="margin-top:20px">Coba kembali</button></section>';$('#load-error').textContent=error.message;$('#retry-load').addEventListener('click',()=>location.reload());return;
+ }
+ const account=S.user();if(account){const sidebarName=$('.admin-id>span:last-child');if(sidebarName?.firstChild)sidebarName.firstChild.textContent=account.nama;const topName=$('.topbar-user');if(topName){const avatar=topName.querySelector('.avatar');topName.replaceChildren(avatar,document.createTextNode(account.nama));}}
+ document.querySelectorAll('[data-logout]').forEach(link=>link.addEventListener('click',async e=>{e.preventDefault();try{await S.request('/api/auth/logout',{method:'POST'});location.replace('login.html');}catch(error){toast(error.message,true);}}));
  const sidebar=$('#sidebar'),backdrop=$('.sidebar-backdrop');
  function closeMenu(){sidebar.classList.remove('is-open');backdrop.hidden=true;$('.mobile-menu').setAttribute('aria-expanded','false');}
  $('.mobile-menu').addEventListener('click',()=>{const opened=sidebar.classList.toggle('is-open');backdrop.hidden=!opened;$('.mobile-menu').setAttribute('aria-expanded',String(opened));});
@@ -86,20 +104,21 @@
    $('#list-empty').innerHTML=rows.length?'':all.length?empty('Tidak ada hasil yang cocok','Coba ubah pencarian atau filter yang dipilih.'):empty(`Belum ada ${kind}`,kind==='layanan'?'Tambahkan kategori layanan pertama untuk mulai mengelola isi website.':'Dokumentasikan pekerjaan dan hubungkan dengan layanan yang sesuai.',`${kind}-form.html`,`Tambah ${kind}`);
   };
   $('#search').addEventListener('input',refreshList);$('#filter-status').addEventListener('change',refreshList);$('#filter-service')?.addEventListener('change',refreshList);refreshList();
-  if(new URLSearchParams(location.search).get('saved')==='1')toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil disimpan untuk pratinjau.`);
+  if(new URLSearchParams(location.search).get('saved')==='1')toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil disimpan.`);
   document.addEventListener('click',e=>{const button=e.target.closest('[data-delete]');if(!button)return;const row=S.get(kind,button.dataset.delete);if(!row)return;
    const related=kind==='layanan'?S.list('proyek').filter(p=>p.layanan_id===row.id).length:0;
    if(related){openModal('Layanan masih digunakan',`<p class="modal-copy"><strong>${esc(row.nama)}</strong> memiliki ${related} proyek. Pindahkan atau hapus proyek terkait terlebih dahulu. Layanan juga bisa dinonaktifkan melalui form edit.</p>`,`<button class="button secondary" type="button" data-close-modal>Tutup</button><a class="button" href="layanan-form.html?id=${encodeURIComponent(row.id)}">Edit layanan</a>`);return;}
-   openModal(`Hapus ${kind}?`,`<p class="modal-copy">Hapus <strong>${esc(row.nama)}</strong> dari data pratinjau? Tindakan ini tidak mengubah website publik.</p>`,`<button class="button secondary" type="button" data-close-modal>Batal</button><button class="button danger" id="confirm-delete" type="button">Hapus ${kind}</button>`);
-   $('#confirm-delete').addEventListener('click',()=>{try{S.remove(kind,row.id);$('#modal').close();refreshList();toast(`${kind==='layanan'?'Layanan':'Proyek'} dihapus dari pratinjau.`);}catch(error){toast(error.message,true);}});
+   openModal(`Hapus ${kind}?`,`<p class="modal-copy">Hapus <strong>${esc(row.nama)}</strong> secara permanen? Data ini juga akan dihapus dari tampilan website.</p>`,`<button class="button secondary" type="button" data-close-modal>Batal</button><button class="button danger" id="confirm-delete" type="button">Hapus ${kind}</button>`);
+   $('#confirm-delete').addEventListener('click',async()=>{try{$('#confirm-delete').disabled=true;await S.remove(kind,row.id);$('#modal').close();refreshList();toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil dihapus.`);}catch(error){if($('#confirm-delete'))$('#confirm-delete').disabled=false;toast(error.message,true);}});
   });
  }
  if(page!=='layanan-form'&&page!=='proyek-form')return;
  const kind=page.split('-')[0],params=new URLSearchParams(location.search),id=params.get('id');
+ if(S.media()==='d1')$('.photo-hint').textContent+=(kind==='layanan'?' Dua foto pertama digunakan sebagai latar.':'')+' Gabungan foto maksimal 1,8 MB setelah optimasi.';
  const record=id?S.get(kind,id):null;
  let photos=record?.foto?structuredClone(record.foto):[],details=record?.rincian?structuredClone(record.rincian):[],dirty=false,uploading=false,queue=Promise.resolve();
  const form=$('#record-form');
- if(id&&!record){form.hidden=true;$('.page-heading h1').textContent=`${kind==='layanan'?'Layanan':'Proyek'} tidak ditemukan`;$('#form-notice').innerHTML=`<div class="form-notice">Data ini tidak tersedia dalam tab pratinjau. <a href="${kind}.html">Kembali ke daftar ${kind}</a>.</div>`;return;}
+ if(id&&!record){form.hidden=true;$('.page-heading h1').textContent=`${kind==='layanan'?'Layanan':'Proyek'} tidak ditemukan`;$('#form-notice').innerHTML=`<div class="form-notice">Data ini tidak tersedia di database. <a href="${kind}.html">Kembali ke daftar ${kind}</a>.</div>`;return;}
  if(record){$('.page-heading h1').textContent=`Edit ${kind}`;$('.breadcrumbs>span:last-child').textContent=`${kind==='layanan'?'Layanan':'Proyek'} / Edit`;$('#save-record').textContent='Simpan perubahan';document.title=`Edit ${kind} | Admin KWP`;}
  if(kind==='proyek'){
   const services=sortedServices();$('#layanan_id').insertAdjacentHTML('beforeend',services.map(s=>`<option value="${esc(s.id)}">${esc(s.nama)}${s.aktif?'':' (Nonaktif)'}</option>`).join(''));
@@ -137,7 +156,7 @@
  function addFiles(files){
   const incoming=Array.from(files);if(!incoming.length)return;
   queue=queue.then(async()=>{uploading=true;$('#save-record').disabled=true;$('#photo-error').hidden=true;const errors=[];
-   for(const file of incoming){if(photos.length>=12){errors.push('Maksimal 12 foto per layanan atau proyek dalam pratinjau.');break;}try{photos.push(await compress(file));dirty=true;}catch(error){errors.push(error.message);}}
+   for(const file of incoming){if(photos.length>=12){errors.push('Maksimal 12 foto per layanan atau proyek.');break;}try{photos.push(await compress(file));dirty=true;}catch(error){errors.push(error.message);}}
    renderPhotos();if(errors.length){$('#photo-error').textContent=errors.join(' ');$('#photo-error').hidden=false;}uploading=false;$('#save-record').disabled=kind==='proyek'&&!S.list('layanan').length;$('#photo-input').value='';
   }).catch(error=>{uploading=false;$('#save-record').disabled=false;toast(error.message,true);});
  }
@@ -145,13 +164,13 @@
  for(const event of ['dragenter','dragover'])$('#dropzone').addEventListener(event,e=>{e.preventDefault();$('#dropzone').classList.add('is-dragging');});
  for(const event of ['dragleave','drop'])$('#dropzone').addEventListener(event,e=>{e.preventDefault();$('#dropzone').classList.remove('is-dragging');if(event==='drop')addFiles(e.dataTransfer.files);});
  renderPhotos();
- form.addEventListener('submit',e=>{
+ form.addEventListener('submit',async e=>{
   e.preventDefault();if(uploading||!form.reportValidity())return;collectDetails();
   const value=name=>$('#'+name).value.trim();
   const data={nama:value('nama'),deskripsi:value('deskripsi'),foto:photos,aktif:$('#aktif').checked};
   if(id)data.id=id;
   if(kind==='layanan'){data.judul=value('judul');data.urutan=Number(value('urutan'));data.rincian=details.map(d=>({icon:d.icon,judul:d.judul.trim(),deskripsi:d.deskripsi.trim()}));}
   else for(const key of ['layanan_id','lokasi','klien','periode','peran_kwp'])data[key]=value(key);
-  try{S.save(kind,data);dirty=false;location.href=`${kind}.html?saved=1`;}catch(error){toast(error.message,true);}
+  try{$('#save-record').disabled=true;$('#save-record').textContent='Menyimpan...';await S.save(kind,data);dirty=false;location.href=`${kind}.html?saved=1`;}catch(error){$('#save-record').disabled=false;$('#save-record').textContent=record?'Simpan perubahan':`Simpan ${kind}`;toast(error.message,true);}
  });
 })();

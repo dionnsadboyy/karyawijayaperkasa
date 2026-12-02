@@ -1,33 +1,29 @@
-/* Temporary preview adapter. Replace this adapter with authenticated API calls later.
-   Empty by default. No credentials, database requests, or public-site writes. */
+/* Same-origin D1 API adapter. No credentials or CMS records in browser storage. */
 (function(){
  'use strict';
- const KEY='kwp-admin-preview-v1';
- const empty=()=>({layanan:[],proyek:[]});
- let cached=empty();
- let available=true;
- try{const value=JSON.parse(sessionStorage.getItem(KEY)||'null');if(value&&Array.isArray(value.layanan)&&Array.isArray(value.proyek))cached=value;}catch{available=false;}
+ let cached={layanan:[],proyek:[],user:null,media:'d1'};
  const copy=value=>JSON.parse(JSON.stringify(value));
- function commit(next){
-  if(!available)throw new Error('Penyimpanan sementara tidak tersedia. Buka lewat server lokal dan izinkan penyimpanan browser.');
-  try{sessionStorage.setItem(KEY,JSON.stringify(next));cached=next;}catch{throw new Error('Penyimpanan tab penuh. Kurangi jumlah foto atau pilih gambar yang lebih kecil. Data sebelumnya tetap aman.');}
+ async function request(path,options={}){
+  let response;
+  try{response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});}catch{throw new Error('Koneksi ke server gagal. Periksa jaringan lalu coba kembali.');}
+  let data;try{data=await response.json();}catch{throw new Error('Server belum menyediakan API admin. Periksa hasil deployment.');}
+  if(!response.ok){const error=new Error(data.error||'Permintaan tidak dapat diproses.');error.status=response.status;throw error;}return data;
  }
- function requireKind(kind){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');}
- function list(kind){requireKind(kind);return copy(cached[kind]);}
- function get(kind,id){return list(kind).find(row=>row.id===id)||null;}
- function save(kind,data){
-  requireKind(kind);const next=copy(cached);const record=copy(data);
-  if(!record.nama?.trim())throw new Error('Nama wajib diisi.');
-  if(kind==='layanan'&&!record.judul?.trim())throw new Error('Judul utama wajib diisi.');
-  if(kind==='proyek'&&!next.layanan.some(s=>s.id===record.layanan_id))throw new Error('Pilih kategori layanan yang tersedia.');
-  if(record.id){const index=next[kind].findIndex(r=>r.id===record.id);if(index<0)throw new Error('Data tidak ditemukan.');next[kind][index]=record;}
-  else{record.id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);next[kind].push(record);}
-  commit(next);return copy(record);
+ function list(kind){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');return copy(cached[kind]);}
+ function get(kind,id){return list(kind).find(row=>row.id===String(id))||null;}
+ async function refresh(){cached=await request('/api/admin/data');return copy(cached);}
+ async function upload(photo){
+  if(!photo.path?.startsWith('data:image/'))return photo;
+  const blob=await (await fetch(photo.path)).blob();const result=await request('/api/admin/upload',{method:'POST',headers:{'Content-Type':blob.type},body:blob});return {...photo,path:result.path};
  }
- function remove(kind,id){
-  requireKind(kind);if(!cached[kind].some(r=>r.id===id))throw new Error('Data tidak ditemukan.');
-  if(kind==='layanan'&&cached.proyek.some(p=>p.layanan_id===id))throw new Error('Layanan masih memiliki proyek. Pindahkan atau hapus proyek terkait terlebih dahulu, atau nonaktifkan layanannya.');
-  const next=copy(cached);next[kind]=next[kind].filter(r=>r.id!==id);commit(next);
+ async function save(kind,data){
+  if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');
+  const record=copy(data);
+  if(cached.media==='d1'&&new TextEncoder().encode(JSON.stringify(record.foto||[])).length>1800000)throw new Error('Gabungan foto terlalu besar. Kurangi jumlah foto atau perkecil gambar.');
+  record.foto=await Promise.all((record.foto||[]).map(upload));
+  const result=await request(`/api/admin/${kind}${record.id?'/'+encodeURIComponent(record.id):''}`,{method:record.id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});
+  const index=cached[kind].findIndex(row=>row.id===result.record.id);if(index<0)cached[kind].push(result.record);else cached[kind][index]=result.record;return copy(result.record);
  }
- window.KWPAdminStore=Object.freeze({list,get,save,remove,available:()=>available});
+ async function remove(kind,id){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');await request(`/api/admin/${kind}/${encodeURIComponent(id)}`,{method:'DELETE'});cached[kind]=cached[kind].filter(row=>row.id!==String(id));}
+ window.KWPAdminStore=Object.freeze({request,list,get,save,remove,refresh,available:()=>true,user:()=>copy(cached.user),media:()=>cached.media});
 })();

@@ -150,7 +150,7 @@
     cover?.classList.add('intro-complete');
     $('.site-header')?.classList.remove('header-enter');
   }
-  if (cover && canMove() && scrollY < 100 && (!location.hash || /^(#beranda|#top)$/.test(location.hash))) {
+  if (cover && window.KWP_HOME_INTRO !== false && canMove() && scrollY < 100 && (!location.hash || /^(#beranda|#top)$/.test(location.hash))) {
     const title = $('h1', cover);
     const lines = [...title.childNodes].map(node => node.nodeName === 'BR' ? '\n' : node.textContent).join('').split('\n');
     title.setAttribute('aria-label', lines.join(' '));

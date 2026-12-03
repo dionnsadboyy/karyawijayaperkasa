@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-04",
+  "base_commit": "090a714c479e31eede361ae7f91350dacdb52190",
+  "project_tests": {
+    "passed": 113,
+    "failed": 0
+  },
+  "native_loader_checks": {
+    "passed": 12,
+    "failed": 0
+  },
+  "database_schema_changed": false,
+  "browser": {
+    "live_homepage_reviewed": true,
+    "preview": "managed Chrome; real Worker with memory-only test database",
+    "frosted_background_observed": true,
+    "hero_photo_opacity_at_reveal": 1,
+    "return_home": {
+      "loader_elements": 0,
+      "typing_elements": 0
+    },
+    "slow_cms": {
+      "fixture_delay_ms": 1800,
+      "loader_observed": true,
+      "service_panels_after_loading": 5
+    },
+    "fast_career_navigation": {
+      "forced_intro": false,
+      "page_loaded": true
+    }
+  },
+  "timing": {
+    "home_intro_once_per_tab": true,
+    "home_intro_min_ms": 4000,
+    "real_load_grace_ms": 300,
+    "real_load_min_ms": 0,
+    "crossfade_cleanup_ms": 700
+  },
+  "crossfade_order": "page ready resolves at reveal start; overlay removed after crossfade",
+  "deferred_script_race": "read readiness promises after load so later deferred scripts are included",
+  "deployed": false
+}

@@ -38,3 +38,21 @@
   .job-card, .cover-actions .cover-service-link { transition: none; }
   .job-card:hover { transform: none; }
 }
+
+/* The photo stays painted underneath the frosted loader. No second blank entrance. */
+.kwp-home-intro-pending .cover h1,
+.kwp-home-intro-pending .cover-subtitle,
+.kwp-home-intro-pending .company-motto,
+.kwp-home-intro-pending .cover-button { visibility: hidden; }
+@media (min-width:1101px) and (prefers-reduced-motion:no-preference) {
+  .cover-play:not(.intro-complete) .cover-photo {
+    animation: none; opacity: 1; transform: none;
+  }
+  .cover-play:not(.intro-complete) .cover-photo > img {
+    animation: kwp-hero-focus 1350ms cubic-bezier(.22,1,.36,1) both;
+  }
+}
+@keyframes kwp-hero-focus {
+  from { transform: translateY(12px) scale(1.045); }
+  to { transform: translateY(0) scale(1); }
+}

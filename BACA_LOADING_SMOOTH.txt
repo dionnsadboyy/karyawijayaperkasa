@@ -1,0 +1,33 @@
+perbaikan loading smooth | 4 desember 2026
+
+pakai paket ini untuk project revisi dion yang sekarang sudah terpasang.
+
+perubahan
+- latar loader memakai halaman asli dengan blur transparan.
+- foto beranda sudah tersedia di belakang loader. foto tidak dimulai lagi dari opacity nol setelah loader hilang.
+- foto dan typing mulai saat blur/logo sedang memudar, sehingga menjadi satu transisi.
+- pembuka menggambar logo hanya sekali saat pertama membuka beranda pada satu tab. durasi menggambar tetap mengikuti logo yang disetujui.
+- kunjungan berikutnya, halaman lain, formulir, dan muat ulang statistik memakai loading berdasarkan proses asli.
+- jika proses selesai sebelum 300 milidetik, loader tidak dipasang sama sekali.
+- jika proses lebih lama, logo utuh berkilau sampai data siap, kemudian memudar sekitar 0,7 detik. tidak ada tunggu wajib 5 detik.
+- indikator menunggu kesiapan data cms/lowongan/admin dan gambar utama, termasuk promise yang dibuat script berikutnya.
+- pengaturan gerak minimal, pemulihan fokus/scroll, proses bersamaan, dan batas pengaman tetap bekerja.
+
+cara memasang
+1. ekstrak zip ini.
+2. salin semua isinya ke root folder project kwp yang sekarang. pilih replace untuk file yang sama.
+3. commit dan push ke github seperti biasa.
+4. tunggu cloudflare menyelesaikan deployment. versi aset pada html sudah diperbarui agar browser mengambil js/css baru.
+
+catatan
+- html pada paket ini diperlukan untuk memuat versi aset terbaru. jangan hanya mengganti js.
+- tidak perlu impor sql, foto, atau akun admin. database dan secrets tidak berubah.
+- pembuka hanya sekali per tab memakai sessionstorage. jika penyimpanan browser diblokir, pembuka dapat tampil lagi ketika beranda dibuka ulang.
+- paket ini menggantikan perilaku loading wajib pada paket sebelumnya. revisi tombol, statistik, dan karier tetap ikut pada source dasar.
+- belum di-push atau dideploy oleh asisten.
+
+quality check
+- versi live sudah diperiksa untuk mengenali transisi lama.
+- 113 tes proyek lulus.
+- 12 cek loader/canvas lulus, termasuk proses di bawah 300 ms, proses lambat, crossfade sebelum overlay dihapus, restart, batas waktu, dan pemulihan halaman.
+- preview chrome diperiksa untuk latar blur, foto yang tetap terlihat, kunjungan beranda berikutnya, data yang diperlambat 1,8 detik, serta navigasi cepat ke karier.

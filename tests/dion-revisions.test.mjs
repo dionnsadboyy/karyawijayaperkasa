@@ -91,14 +91,17 @@ test('Dion diagnostics endpoint recognizes only valid admin sessions and never i
     assert.equal(sqlite.prepare('SELECT count(*) n FROM statistik_event').get().n,0);
   }finally{sqlite.close();}
 });
-test('Dion page gate starts motion only after loader dismissal, even when content finishes earlier', async () => {
+test('Dion page gate starts motion during the crossfade, before loader removal', async () => {
   const w=new Window({settings:{enableJavaScriptEvaluation:true}});try{
-    let resolveFinished,finishCalls=0;const finished=new Promise(resolve=>resolveFinished=resolve);
+    let resolveFinished,resolveRevealed,finishCalls=0;
+    const finished=new Promise(resolve=>resolveFinished=resolve),revealed=new Promise(resolve=>resolveRevealed=resolve);
     Object.defineProperty(w.document,'readyState',{value:'complete'});
-    w.KWPLoader={start:()=>({finished,finish:()=>finishCalls++})};w.KWP_CMS_READY=Promise.resolve();
+    w.KWPLoader={start:()=>({ready:Promise.resolve(true),revealed,finished,finish:()=>finishCalls++})};w.KWP_CMS_READY=Promise.resolve();
     w.eval(read('assets/js/page-load.js'));let visible=false;w.KWP_PAGE_READY.then(()=>visible=true);await flush();
     assert.equal(finishCalls,1);assert.equal(visible,false);assert.equal(w.document.documentElement.classList.contains('kwp-page-loading'),true);
-    resolveFinished();await w.KWP_PAGE_READY;assert.equal(visible,true);assert.equal(w.KWP_PAGE_VISIBLE,true);assert.equal(w.document.documentElement.classList.contains('kwp-page-loading'),false);
+    let removed=false;finished.then(()=>removed=true);
+    resolveRevealed();await w.KWP_PAGE_READY;assert.equal(visible,true);assert.equal(removed,false);assert.equal(w.KWP_PAGE_VISIBLE,true);assert.equal(w.document.documentElement.classList.contains('kwp-page-loading'),false);
+    resolveFinished();await finished;
   }finally{await w.happyDOM.abort();}
 });
 test('Dion career animation waits for data and loading, preserves heading name, and animates cards', async () => {
@@ -120,4 +123,34 @@ test('Dion reduced-motion career page remains readable without replacing or anim
     const old=w.document.querySelector('h1').innerHTML;await w.eval(read('assets/js/career-motion.js'));
     assert.equal(w.document.querySelector('h1').innerHTML,old);assert.equal(w.document.querySelectorAll('.career-title-line').length,0);
   }finally{await w.happyDOM.abort();}
+});
+
+test('home intro is opt-in once per tab; return visits, deep links and careers use real loading', async () => {
+  for (const [page,seen,hash,expected] of [['home',false,'',true],['home',true,'',false],['home',false,'#kontak',false],['careers',false,'',false]]) {
+    const w=new Window({url:'https://kwp.test/'+(page==='home'?'':'karier')+hash});
+    try {
+      w.document.body.dataset.page=page;
+      Object.defineProperty(w.document,'readyState',{value:'complete'});
+      if(seen)w.sessionStorage.setItem('kwp.home.intro.seen.v2','1');
+      let requested;
+      w.KWPLoader={start:options=>{requested=options;return {ready:Promise.resolve(true),revealed:new Promise(()=>{}),finish(){}};}};
+      w.eval(read('assets/js/page-load.js'));await flush();
+      assert.equal(requested.intro,expected);assert.equal(w.KWP_HOME_INTRO,expected);
+      if(expected)assert.equal(w.sessionStorage.getItem('kwp.home.intro.seen.v2'),'1');
+    } finally {await w.happyDOM.abort();}
+  }
+});
+
+test('page loading waits for CMS promises assigned by later deferred scripts', async () => {
+  const w=new Window({url:'https://kwp.test/layanan'});
+  try {
+    Object.defineProperty(w.document,'readyState',{value:'interactive'});
+    let count=0,resolveContent;
+    w.KWPLoader={start:()=>({ready:Promise.resolve(true),revealed:new Promise(()=>{}),finish(){count++;}})};
+    w.eval(read('assets/js/page-load.js'));
+    // A following defer script creates the real API promise after page-load.js.
+    w.KWP_CMS_READY=new Promise(resolve=>resolveContent=resolve);
+    w.dispatchEvent(new w.Event('load'));await flush();assert.equal(count,0);
+    resolveContent();await flush();assert.equal(count,1);
+  } finally {await w.happyDOM.abort();}
 });

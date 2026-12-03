@@ -10,7 +10,9 @@
  * API: start(options), finish(), destroy(), run(task, options), active.
  * Each start() returns { ready, finished, finish(), abort() }.
  * Multiple starts share one animation; it closes after every handle finishes.
- * Defaults: minDuration 5000 ms, maxDuration 15000 ms, label 'memuat halaman'.
+ * Defaults: real loading, 300 ms grace period, no minimum wait.
+ * intro:true draws the mark once with a 4000 ms minimum; normal loading shimmers.
+ * revealed resolves at the start of the 700 ms crossfade; finished after cleanup.
  * No simulated progress. A new completed loading cycle draws the logo again.
  * Respect reduced motion, BFCache, keyboard focus and existing page styles.
  */
@@ -34,12 +36,19 @@
       display: block; color-scheme: light; isolation: isolate; }
     *, *::before, *::after { box-sizing: border-box; }
     .surface { position: absolute; inset: 0; display: grid; place-items: center;
-      background: #feffff; color: #687986; font-family: Arial, sans-serif;
+      background: rgba(241,247,250,.58); color: #405664; font-family: Arial, sans-serif;
+      backdrop-filter: blur(18px) saturate(.85); -webkit-backdrop-filter: blur(18px) saturate(.85);
       overscroll-behavior: contain; touch-action: none; opacity: 1;
-      transition: opacity 280ms ease; }
-    .surface.leaving { opacity: 0; pointer-events: none; }
+      animation: kwp-loader-arrive 260ms ease both;
+      transition: opacity 650ms ease, backdrop-filter 650ms cubic-bezier(.22,1,.36,1),
+        -webkit-backdrop-filter 650ms cubic-bezier(.22,1,.36,1), background-color 650ms ease; }
+    .surface.leaving { animation: none; opacity: 0; background: rgba(241,247,250,0);
+      backdrop-filter: blur(0px) saturate(1); -webkit-backdrop-filter: blur(0px) saturate(1); }
+    .surface.leaving .panel { opacity: 0; transform: translateY(-24px) scale(.965); }
+    @keyframes kwp-loader-arrive { from { opacity:0; } to { opacity:1; } }
     .panel { display: flex; flex-direction: column; align-items: center;
-      outline: none; transform: translateY(-12px); max-width: 100%; }
+      outline: none; transform: translateY(-12px); max-width: 100%;
+      transition: opacity 350ms ease, transform 600ms cubic-bezier(.22,1,.36,1); }
     .mark { position: relative; width: clamp(120px, 17vw, 260px);
       max-height: 42vh; aspect-ratio: 303 / 350; }
     canvas, img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -54,7 +63,7 @@
     .dots i:nth-child(3) { animation-delay: .5s; }
     @keyframes dot { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
     @media (prefers-reduced-motion: reduce) {
-      .surface { transition: none; } .dots i { animation: none; opacity: .5; }
+      .surface, .panel { transition: none; animation: none; } .dots i { animation: none; opacity: .5; }
     }
   `;
 
@@ -151,10 +160,11 @@
     }
   }
 
+  const elapsed = run => (clock() - run.startedAt) / 1000 + (run.intro ? 0 : SETTLED);
   function tick(run) {
     run.raf = 0;
     if (current !== run || run.closing || document.hidden) return;
-    paint(run, (clock() - run.startedAt) / 1000);
+    paint(run, elapsed(run));
     if (!reduced.matches && run.ctx && run.data) run.raf = requestAnimationFrame(() => tick(run));
   }
   function listen(run, target, event, fn) {
@@ -167,7 +177,8 @@
   function dismiss(run, reason, immediate = false) {
     if (current !== run || run.closing) return;
     run.closing = true; cancelAnimationFrame(run.raf);
-    clearTimeout(run.finishTimer); clearTimeout(run.maxTimer);
+    clearTimeout(run.finishTimer); clearTimeout(run.maxTimer); clearTimeout(run.delayTimer);
+    run.resolveRevealed({reason}); emit('reveal', {reason});
     run.cleanups.forEach(cleanup => cleanup());
     if (run.observer) run.observer.disconnect();
     const remove = () => {
@@ -188,10 +199,12 @@
     };
     run.remove = remove;
     if (immediate || reduced.matches || !run.host) remove();
-    else { run.surface.classList.add('leaving'); run.removeTimer = setTimeout(remove, 300); }
+    else { run.surface.classList.add('leaving'); run.removeTimer = setTimeout(remove, 700); }
   }
   function scheduleFinish(run) {
-    if (current !== run || run.closing || run.handles.size || !run.mounted) return;
+    if (current !== run || run.closing || run.handles.size) return;
+    if (!run.host) { dismiss(run, 'complete', true); return; }
+    if (!run.mounted) return;
     clearTimeout(run.finishTimer);
     const remaining = reduced.matches ? 0 : Math.max(0, run.startedAt + run.minimum - clock());
     run.finishTimer = setTimeout(() => dismiss(run, 'complete'), remaining);
@@ -242,7 +255,7 @@
         const rect = mark.getBoundingClientRect(), ratio = Math.min(global.devicePixelRatio || 1, 2);
         canvas.width = Math.max(1, Math.round(rect.width * ratio));
         canvas.height = Math.max(1, Math.round(rect.height * ratio));
-        if (run.data) paint(run, (clock() - run.startedAt) / 1000);
+        if (run.data) paint(run, elapsed(run));
       };
       listen(run, global, 'resize', resize); resize();
       try {
@@ -253,7 +266,7 @@
         run.bufferCtx = run.buffer.getContext('2d');
         if (!run.ctx || !run.bufferCtx) throw new Error('kwp loader: canvas unavailable');
         run.frame = run.bufferCtx.createImageData(W, H);
-        run.startedAt = clock(); paint(run, 0); image.hidden = true; canvas.hidden = false;
+        run.startedAt = clock(); paint(run, run.intro ? 0 : SETTLED); image.hidden = true; canvas.hidden = false;
       } catch (_) {
         // Static embedded logo plus status remains usable when canvas is unavailable.
         image.hidden = false; canvas.hidden = true;
@@ -276,25 +289,33 @@
   function start(options = {}) {
     options = options && typeof options === 'object' ? options : {};
     if (current && current.closing) { clearTimeout(current.removeTimer); current.remove(); }
-    let run = current;
+    let run = current, created = false;
     if (!run) {
-      const minimum = duration(options.minDuration, 5000, 0, 60000);
+      const intro = options.intro === true;
+      const minimum = duration(options.minDuration, intro ? 4000 : 0, 0, 60000);
       const maximum = Math.max(minimum + 1000, duration(options.maxDuration, 15000, 1000, 120000));
       run = {label: typeof options.label === 'string' ? options.label.slice(0, 180) : 'memuat halaman',
-        minimum, startedAt: clock(), handles: new Set(), inert: new Map(), cleanups: [], raf: 0};
+        intro, minimum, startedAt: clock(), handles: new Set(), inert: new Map(), cleanups: [], raf: 0};
       run.ready = new Promise(resolve => { run.resolveReady = resolve; });
+      run.revealed = new Promise(resolve => { run.resolveRevealed = resolve; });
       run.finished = new Promise(resolve => { run.resolveFinished = resolve; });
-      current = run; run.maxTimer = setTimeout(() => dismiss(run, 'timeout'), maximum);
-      mount(run);
+      current = run; created = true;
+      run.maxTimer = setTimeout(() => dismiss(run, 'timeout'), maximum);
     }
     clearTimeout(run.finishTimer);
     const token = {}; run.handles.add(token); let done = false;
+    if (created) {
+      const delay = duration(options.delay, reduced.matches ? 300 : run.intro ? 0 : 300, 0, 2000);
+      if (delay) run.delayTimer = setTimeout(() => mount(run), delay);
+      else mount(run);
+    }
     return Object.freeze({
-      ready: run.ready, finished: run.finished,
+      ready: run.ready, revealed: run.revealed, finished: run.finished,
       finish() { if (!done) { done = true; run.handles.delete(token); scheduleFinish(run); } },
       abort() { dismiss(run, 'aborted', true); }
     });
   }
+
   function finish() {
     if (!current) return;
     current.handles.clear(); scheduleFinish(current);
@@ -310,6 +331,6 @@
     try { return await task(); } finally { loading.finish(); }
   }
   global.KWPLoader = Object.freeze({start, finish, destroy, run,
-    get active() { return Boolean(current); }, version: '3.0.1'});
+    get active() { return Boolean(current); }, version: '4.0.0'});
   global.addEventListener('pageshow', event => { if (event.persisted) destroy(); });
 })(window);

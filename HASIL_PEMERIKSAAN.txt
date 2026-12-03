@@ -1,11 +1,12 @@
-KWP P1 - 03 Desember 2026
+KWP P2 - 03 Desember 2026
 
-68 tes otomatis lolos, 0 gagal.
-12 HTML: 289 referensi aset lokal diperiksa.
-3 stylesheet lolos parser; 16 file JavaScript lolos pemeriksaan sintaks.
-Tidak ada ID ganda, aset hilang, atau keyframe KWP tanpa definisi.
-Foto, logo, ikon dan font asli tidak berubah.
+99 tes lokal lolos, 0 gagal.
+19 HTML: 507 referensi aset lokal diperiksa; tidak ada aset hilang atau ID ganda.
+4 stylesheet lolos parser; 21 JavaScript/MJS lolos pemeriksaan sintaks.
+Foto, logo, ikon, font asli tidak berubah.
+PDF: 8 halaman. Halaman 1-7 identik secara visual; kontak halaman 8 diperbarui
+dan hasil render diperiksa.
 
-Belum: verifikasi visual browser desktop/ponsel dan uji D1 produksi.
-Hasil lengkap serta batas pemeriksaan: quality-check/p1-results.json.
-Petunjuk pemasangan: BACA_DULU_P1.txt.
+Belum terverifikasi: visual browser desktop/ponsel, migrasi D1 produksi dan deployment.
+Laporan: quality-check/p2-results.json dan quality-check/p2-pdf-results.json.
+Petunjuk: BACA_DULU_P2.txt.

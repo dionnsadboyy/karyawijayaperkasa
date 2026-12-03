@@ -13,6 +13,7 @@
   const service=data.services.find(s=>s.id===(requestedService||id));if(service)back.href='layanan.html?kategori='+encodeURIComponent(service.id);
   document.title=title.textContent+' | KWP';const robots=document.createElement('meta');robots.name='robots';robots.content='noindex,follow';document.head.append(robots);return;
  }
+ window.KWP_CURRENT_PROJECT=project.id;
  const service=data.services.find(s=>s.id===project.service),photos=project.photos.map(([source,caption])=>({path:photo(source,data.cms),caption:known(caption)||project.title})).filter(p=>p.path);
  title.textContent=project.title;subtitle.textContent=known(project.subtitle);subtitle.hidden=!known(project.subtitle);
  document.querySelector('#project-category').textContent=service?.label||'';

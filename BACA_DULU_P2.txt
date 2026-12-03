@@ -1,0 +1,90 @@
+KWP - PAKET SPRINT P2
+03 Desember 2026
+
+UPGRADE DARI PROJECT P1 YANG SUDAH BERJALAN
+
+1. Buka Cloudflare > D1 > kwp-db > Console.
+   Buka file database/migrations/003_p2_statistik_karier.sql dari paket ini.
+   Salin ISI SQL-nya ke Console D1, lalu jalankan.
+   SQL dijalankan di Console D1 Cloudflare, bukan terminal PowerShell/VS Code.
+   Migrasi hanya menambah tiga tabel dan indeks; aman dijalankan ulang.
+   Tidak mengubah akun, layanan, proyek, foto, status perizinan, atau penawaran lama.
+   Jangan menjalankan ulang ALTER P0, setup akun, atau impor foto.
+
+2. Ekstrak ZIP. Salin ISI folder KWP_P2_Final ke folder repository KWP lama.
+   Ganti file yang sama. Pertahankan folder .git milik repository Anda.
+   Paket ini source lengkap. Jangan pakai git apply pada patch integrasi lama.
+
+3. Commit dan push seperti biasa:
+   git status
+   git add .
+   git commit -m "Sprint P2 KWP: filter, PDF, statistik dan karier"
+   git push origin main
+   Tunggu deployment Cloudflare Pages berstatus Success.
+   Binding DB, database kwp-db, dan secret login tetap memakai yang lama.
+   Jika remote lebih baru, gabungkan perubahan dulu. Jangan force push.
+
+4. Periksa website:
+   https://karyawijayaperkasa.pages.dev/
+   - Proyek: coba filter kategori dan kembali ke Semua proyek.
+   - Profil/footer: klik Download company profile.
+   - Navbar/footer: Karier membuka halaman tersendiri.
+   - Awalnya lowongan kosong. Tidak ada lowongan contoh yang dipublikasikan.
+
+5. Login admin memakai akun yang sudah ada:
+   https://karyawijayaperkasa.pages.dev/admin/login.html
+   - Lowongan > Tambah lowongan > isi > Simpan.
+   - Lamaran > Detail > Unduh CV / pilih status > Simpan status.
+   - Statistik > pilih Hari ini, 7 hari atau 30 hari > Muat ulang.
+   - Dashboard menyediakan tautan statistik dan jumlah lamaran Baru.
+   Batas tanggal lowongan berlaku sampai akhir tanggal tersebut dalam WIB.
+   Lowongan yang memiliki lamaran harus dinonaktifkan, bukan langsung dihapus.
+
+6. Uji satu lamaran dengan CV PDF maksimal 1,5 MB.
+   Pengunjung tidak perlu akun. CV tersimpan privat di D1.
+   Unduh CV memerlukan sesi admin. Hapus lamaran juga menghapus berkas CV-nya.
+   Tidak ada email otomatis atau akun Google pengunjung pada sprint ini.
+
+7. Uji statistik dari browser yang TIDAK sedang login admin.
+   Buka beberapa halaman, klik WhatsApp, dan klik unduh PDF.
+   Masuk admin lalu buka Statistik dan Muat ulang.
+   Kunjungan admin yang masih login dikecualikan dari hitungan.
+   Penawaran/lamaran dihitung dari data asli yang masih tersimpan, bukan klik Kirim.
+
+CARA MEMBACA STATISTIK
+- Pengunjung unik adalah perkiraan dari ID browser acak, bukan jumlah orang pasti.
+  Satu orang memakai tiga perangkat bisa tercatat tiga kali.
+- Refresh menambah tayangan, tetapi ID browser yang sama tetap satu pengunjung
+  dalam periode yang dipilih.
+- Klik WhatsApp tidak membuktikan chat dikirim. Klik unduh tidak membuktikan
+  file selesai diunduh.
+- Website tidak membaca akun Google atau isi percakapan WhatsApp.
+- Tabel statistik tidak menyimpan nama, email, isi formulir, CV, atau alamat IP.
+- ID browser disimpan di localStorage selama sekitar 90 hari. Pengunjung dapat
+  menonaktifkan pencatatan melalui tautan Privasi pada footer. Preferensi privasi
+  browser yang didukung juga dihormati.
+- Statistik tayangan mulai setelah fitur dipasang. Tidak ada data kunjungan lama
+  yang dibuat ulang atau angka contoh. Statistik dibatasi periode 1/7/30 hari WIB.
+
+DATABASE SEKARANG TUJUH TABEL
+users, layanan, proyek, permintaan_penawaran, lowongan, lamaran, statistik_event.
+P2 menambah tiga tabel terakhir, tanpa menambah kolom pada empat tabel lama.
+Tidak perlu konfigurasi R2 untuk paket ini.
+CV PDF maksimal 1.500.000 byte disimpan sebagai BLOB di D1. Untuk volume CV besar,
+penyimpanan berkas bisa dipindahkan ke R2 pada pengembangan berikutnya.
+
+PDF UNDUHAN
+assets/docs/Company_Profile_KWP_2026.pdf adalah salinan materi PDF final.
+Tujuh halaman pertama tidak berubah secara visual. Halaman kontak diperbarui
+ke WhatsApp 083865639264 dan domain karyawijayaperkasa.pages.dev.
+Materi referensi lama tetap disertakan dalam source, tetapi tidak disajikan
+melalui route publik website.
+
+BATAS PEMERIKSAAN
+99 tes lokal lolos, termasuk alur Worker + SQLite dan DOM terisolasi.
+PDF kontak sudah dirender dan diperiksa. Tidak ada foto baru hasil generate.
+Visual browser desktop/ponsel belum dapat diverifikasi karena akses preview
+lingkungan terhalang. Migrasi D1, push GitHub, dan deployment produksi belum
+kami lakukan dari paket ini. Ikuti urutan migrasi, salin source, lalu push.
+Laporan terbaru: quality-check/p2-results.json.
+Dashboard progres klien dipisahkan dan tidak masuk P2.

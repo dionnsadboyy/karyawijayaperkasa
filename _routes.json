@@ -10,7 +10,11 @@
     "/sitemap.xml",
     "/detail-proyek",
     "/detail-proyek.html",
-    "/detail-proyek/"
+    "/detail-proyek/",
+    "/detail-lowongan",
+    "/detail-lowongan.html",
+    "/detail-lowongan/",
+    "/referensi/*"
   ],
   "exclude": [
     "/admin/assets/*"

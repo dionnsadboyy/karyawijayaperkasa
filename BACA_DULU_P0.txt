@@ -1,6 +1,5 @@
-DOKUMEN VERSI LAMA P0
+PETUNJUK LAMA P0
 
-Paket aktif sekarang P1. Ikuti BACA_DULU_P1.txt.
-Migrasi status_legal sudah berhasil dijalankan berdasarkan konfirmasi Anda.
-Jangan mengulang ALTER P0 atau setup akun.
-Salinan petunjuk lama hanya untuk riwayat di referensi/riwayat/.
+Paket aktif sekarang P2. Ikuti BACA_DULU_P2.txt.
+Status perizinan P0 sudah berhasil diterapkan berdasarkan konfirmasi Anda.
+Jangan mengulang ALTER P0. Migrasi P2 memakai file 003_p2_statistik_karier.sql.

@@ -1,0 +1,106 @@
+{
+  "version": "P2",
+  "date": "2026-12-03",
+  "base_commit": "c8d32e1f187095d719c62087a792c21300f41415",
+  "scope": [
+    "Filter dokumentasi berdasarkan kategori layanan",
+    "Download PDF final dengan kontak aktif",
+    "Statistik first-party pada admin",
+    "Lowongan, lamaran dan CV privat tanpa akun pelamar"
+  ],
+  "excluded_scope": [
+    "Dashboard progres klien",
+    "Akun Google pengunjung",
+    "Akun pelamar",
+    "Pengiriman pesan/email otomatis",
+    "Migrasi/deployment produksi dari lingkungan ini"
+  ],
+  "tests": {
+    "total": 99,
+    "passed": 99,
+    "failed": 0,
+    "p1_backend": 32,
+    "frontend_dom": 35,
+    "source_import": 8,
+    "p0_migration": 2,
+    "p1_migration": 1,
+    "p2_backend_and_migration": 18,
+    "html_css_assets": 3,
+    "runtime": "Node 24, SQLite nyata, happy-dom 21.0.4 dan css-tree",
+    "command": "KWP_DOM_TEST_MODULE=<path>/happy-dom/lib/index.js node --test tests/*.test.mjs"
+  },
+  "static_checks": {
+    "html_files": 19,
+    "local_asset_references": 507,
+    "css_files": 4,
+    "javascript_syntax_files": 21,
+    "original_images_fonts_logos_icons_unchanged": true,
+    "duplicate_html_ids": 0,
+    "broken_local_asset_references": 0,
+    "undefined_kwp_animations": 0,
+    "git_diff_check": "passed"
+  },
+  "pdf_checks": {
+    "pages": 8,
+    "unchanged_visual_pages": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "last_page_edits": [
+      "Nomor WhatsApp final 083865639264",
+      "Domain aktif karyawijayaperkasa.pages.dev"
+    ],
+    "last_page_visual_review": "Reviewed rendered page: no text clipping or overlap",
+    "bytes": 12746583,
+    "sha256": "bc14e3043bd111dff41ba44ee444179ce5e98235b862bd206b74aafed368cc46"
+  },
+  "verified_behaviors": [
+    "Category filter, query persistence, empty result and correct project detail URLs",
+    "Career list contains only active jobs with valid WIB inclusive deadlines",
+    "Empty initial career state without invented job records",
+    "Job CRUD and applicant status/deletion persist through actual Worker into SQLite",
+    "Visitor PDF application submits without an account and clears only after confirmation",
+    "Failed application preserves identity and PDF input",
+    "Submission UUID makes identical retry idempotent and rejects overwritten payload",
+    "CV byte-for-byte BLOB round trip through D1-shaped array responses",
+    "Only admin sessions can list applicant data or download CV attachments",
+    "Applicant list excludes CV blob; public endpoints omit applicant data",
+    "Deleting applicant removes CV row; occupied job deletion protected by FK",
+    "Analytics event and visitor UUID validation, server timestamps, deduplicated event ID",
+    "Visitor estimate distinct by browser UUID, not physical people",
+    "Do Not Track, Global Privacy Control setting and explicit local opt-out supported",
+    "Valid logged-in admin visits excluded from statistics",
+    "No name, email, CV, form content, Google ID or IP column in statistics table",
+    "WIB day boundaries and 1/7/30-day summaries verified",
+    "Quotations and applications counted from actual saved operational rows",
+    "Open jobs only in sitemap; escaped job SEO metadata rendered by Worker",
+    "P2 migration idempotent; all four existing tables preserved with their data"
+  ],
+  "database": {
+    "total_tables": 7,
+    "new_tables": [
+      "lowongan",
+      "lamaran",
+      "statistik_event"
+    ],
+    "existing_table_columns_added": 0,
+    "migration": "database/migrations/003_p2_statistik_karier.sql",
+    "live_p2_migration_verified": false,
+    "cv_storage": "D1 BLOB, private admin download, max 1500000 bytes"
+  },
+  "limits": [
+    "Browser-rendered desktop/mobile visual QA unavailable: managed preview returned loopback address that was previously blocked; no bypass attempted.",
+    "No GitHub push, Cloudflare deployment, live D1 migration or production form submission performed.",
+    "The PDF last page was visually inspected and first seven pages were compared by rendered pixel bytes.",
+    "Statistics are estimates and client-originated activity may be blocked or forged; not bot-proof.",
+    "Public submission and telemetry rate limits are per Worker isolate, not distributed.",
+    "PDF validation is basic format/size checking, not malware scanning.",
+    "CVs consume D1 storage; high-volume file storage can move to R2 later.",
+    "Applicant status changes do not send email or WhatsApp automatically."
+  ]
+}

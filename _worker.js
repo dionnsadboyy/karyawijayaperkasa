@@ -113,6 +113,117 @@ async function projectPage(request,env,url){
  if(typeof record.cover==='string'&&/^\/assets\/images\/[\w.-]+\.(webp|png|jpg|jpeg)$/.test(record.cover))source=source.replace(/<meta property="og:image" content="[^"]*">/,()=>'<meta property="og:image" content="https://karyawijayaperkasa.pages.dev'+record.cover+'">');
  return new Response(source,{status:200,headers});
 }
+const MAX_CV=1500000;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const JOB_OPEN="aktif=1 AND (batas_lamaran='' OR batas_lamaran>=date('now','+7 hours'))";
+const APPLICATION_FIELDS='a.id,a.lowongan_id,a.nama,a.email,a.whatsapp,a.domisili,a.catatan,a.cv_nama,length(a.cv) AS cv_bytes,a.status,a.dibuat_pada,l.posisi,l.lokasi AS lokasi_lowongan';
+const p2Limits=new Map();let analyticsCleanup=0;
+function limitP2(request,kind,max,windowMs){
+ const now=Date.now();for(const [key,item]of p2Limits)if(item.until<=now)p2Limits.delete(key);
+ const key=kind+':'+(request.headers.get('CF-Connecting-IP')||'local'),item=p2Limits.get(key);
+ if(item?.count>=max)fail(429,'Terlalu banyak pengiriman. Silakan coba kembali nanti.');
+ if(!item&&p2Limits.size>=10000)fail(429,'Layanan sedang sibuk. Silakan coba kembali.');
+ p2Limits.set(key,item?{...item,count:item.count+1}:{count:1,until:now+windowMs});
+}
+function cleanPhone(value){let phone=text(value,'WhatsApp',30,true);if(!/^\+?[\d\s().-]+$/.test(phone))fail(400,'Nomor WhatsApp tidak valid.');phone=phone.replace(/\D/g,'');if(phone.startsWith('0'))phone='62'+phone.slice(1);if(!/^\d{10,15}$/.test(phone))fail(400,'Gunakan nomor WhatsApp 10 sampai 15 digit.');return phone;}
+function cleanJob(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'Data lowongan tidak valid.');
+ const job={posisi:text(input.posisi,'Posisi',240,true),lokasi:text(input.lokasi,'Lokasi',240),tipe:input.tipe||'Kontrak',deskripsi:text(input.deskripsi,'Deskripsi',6000),tanggung_jawab:text(input.tanggung_jawab,'Tanggung jawab',6000),persyaratan:text(input.persyaratan,'Persyaratan',6000),batas_lamaran:text(input.batas_lamaran,'Batas lamaran',10),aktif:input.aktif===true||input.aktif===1?1:0};
+ if(!['Tetap','Kontrak','Harian','Magang'].includes(job.tipe))fail(400,'Tipe pekerjaan tidak valid.');
+ if(job.batas_lamaran){const date=new Date(job.batas_lamaran+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(job.batas_lamaran)||Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==job.batas_lamaran)fail(400,'Tanggal batas lamaran tidak valid.');}
+ return job;
+}
+const parseJob=row=>({...row,id:String(row.id),aktif:Boolean(row.aktif)});
+const parseApplication=row=>({...row,id:String(row.id),lowongan_id:String(row.lowongan_id)});
+async function jobs(env,publicOnly=false){return (await rows(env,'SELECT * FROM lowongan'+(publicOnly?' WHERE '+JOB_OPEN:'')+' ORDER BY id DESC')).map(parseJob);}
+async function applications(env){return (await rows(env,'SELECT '+APPLICATION_FIELDS+' FROM lamaran a JOIN lowongan l ON l.id=a.lowongan_id ORDER BY a.id DESC')).map(parseApplication);}
+async function submitApplication(request,env){
+ const input=await body(request,2064000);if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'Formulir lamaran tidak valid.');
+ if(input.website)fail(400,'Formulir tidak dapat dikirim.');if(input.persetujuan!==true)fail(400,'Konfirmasikan penggunaan data untuk proses rekrutmen.');
+ const code=text(input.kode_kirim,'Kode pengiriman',36,true);if(!UUID.test(code))fail(400,'Kode pengiriman tidak valid. Muat ulang formulir.');
+ const jobId=id(input.lowongan_id),nama=text(input.nama,'Nama',120,true),email=text(input.email,'Email',254,true).toLowerCase(),whatsapp=cleanPhone(input.whatsapp),domisili=text(input.domisili,'Domisili',240),catatan=text(input.catatan,'Catatan',3000),cvName=text(input.cv_nama,'Nama CV',240,true);
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Format email tidak valid.');
+ if(!/\.pdf$/i.test(cvName))fail(400,'CV harus berupa PDF.');
+ if(typeof input.cv_base64!=='string'||input.cv_base64.length>2000000||!input.cv_base64.length||input.cv_base64.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(input.cv_base64))fail(400,'CV harus berupa PDF, maksimal 1,5 MB.');
+ let bytes;try{bytes=unb64(input.cv_base64);}catch{fail(400,'Berkas CV tidak valid.');}
+ if(!bytes.length||bytes.length>MAX_CV)fail(413,'Ukuran CV maksimal 1,5 MB.');
+ const first=new TextDecoder().decode(bytes.slice(0,8)),tail=new TextDecoder().decode(bytes.slice(-2048));if(!/^%PDF-1\.[0-9]|^%PDF-2\.0/.test(first)||!tail.includes('%%EOF'))fail(415,'Pilih berkas PDF yang valid.');
+ const hash=url64(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+ const previous=await one(env,'SELECT id,lowongan_id,nama,email,whatsapp,domisili,catatan,cv_nama,cv_hash FROM lamaran WHERE kode_kirim=?',code);
+ const same=record=>record&&record.lowongan_id===jobId&&record.nama===nama&&record.email===email&&record.whatsapp===whatsapp&&record.domisili===domisili&&record.catatan===catatan&&record.cv_nama===cvName&&record.cv_hash===hash;
+ if(previous){if(!same(previous))fail(409,'Kode pengiriman sudah dipakai untuk data lain. Muat ulang formulir.');return json({ok:true,id:String(previous.id)},200);}
+ if(!await one(env,'SELECT id FROM lowongan WHERE id=? AND '+JOB_OPEN,jobId))fail(400,'Lowongan sudah ditutup atau tidak tersedia.');
+ limitP2(request,'lamaran',5,60*60000);
+ await db(env).prepare('INSERT INTO lamaran(kode_kirim,lowongan_id,nama,email,whatsapp,domisili,catatan,cv_nama,cv,cv_hash) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM lowongan WHERE id=? AND '+JOB_OPEN+') ON CONFLICT(kode_kirim) DO NOTHING').bind(code,jobId,nama,email,whatsapp,domisili,catatan,cvName,bytes,hash,jobId).run();
+ const saved=await one(env,'SELECT id,lowongan_id,nama,email,whatsapp,domisili,catatan,cv_nama,cv_hash FROM lamaran WHERE kode_kirim=?',code);
+ if(!saved)fail(400,'Lowongan sudah ditutup. Lamaran belum dikirim.');if(!same(saved))fail(409,'Kode pengiriman telah digunakan.');return json({ok:true,id:String(saved.id)},201);
+}
+async function recordStatistic(request,env,ctx){
+ const input=await body(request,2000);if(!input||typeof input!=='object')fail(400,'Data statistik tidak valid.');
+ if(!UUID.test(input.id)||!UUID.test(input.visitor_id))fail(400,'ID statistik tidak valid.');
+ if(!['page_view','whatsapp_click','pdf_download'].includes(input.jenis)||!['/','/layanan','/detail-proyek','/karier','/detail-lowongan'].includes(input.halaman))fail(400,'Aktivitas tidak valid.');
+ if((request.headers.get('cookie')||'').includes(COOKIE+'=')&&await currentUser(request,env))return json({ok:true,excluded:true},202);
+ const target=input.target_id?String(id(input.target_id)):'';
+ if(target&&input.halaman==='/detail-proyek'&&!await one(env,'SELECT p.id FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.id=? AND p.aktif=1 AND l.aktif=1',Number(target)))fail(400,'Proyek tidak tersedia.');
+ if(target&&input.halaman==='/detail-lowongan'&&!await one(env,'SELECT id FROM lowongan WHERE id=? AND '+JOB_OPEN,Number(target)))fail(400,'Lowongan tidak tersedia.');
+ if(target&&!['/detail-proyek','/detail-lowongan'].includes(input.halaman))fail(400,'Target statistik tidak valid.');
+ limitP2(request,'statistik',120,60000);
+ await db(env).prepare('INSERT INTO statistik_event(id,visitor_id,jenis,halaman,target_id) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(input.id.toLowerCase(),input.visitor_id.toLowerCase(),input.jenis,input.halaman,target).run();
+ if(Date.now()-analyticsCleanup>3600000){analyticsCleanup=Date.now();ctx.waitUntil(db(env).prepare("DELETE FROM statistik_event WHERE dibuat_pada<datetime('now','-90 days')").bind().run().catch(()=>{}));}
+ return json({ok:true},202);
+}
+async function statisticSummary(env,days){
+ const span=Number(days||7);if(![1,7,30].includes(span))fail(400,'Pilih periode 1, 7, atau 30 hari.');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const midnight=new Date(today+'T00:00:00+07:00'),startDate=new Date(midnight.getTime()-(span-1)*86400000),endDate=new Date(midnight.getTime()+86400000),sqlTime=date=>date.toISOString().replace('T',' ').slice(0,19),start=sqlTime(startDate),end=sqlTime(endDate);
+ const overview=await one(env,"SELECT COUNT(DISTINCT CASE WHEN jenis='page_view' THEN visitor_id END) AS pengunjung,COALESCE(SUM(jenis='page_view'),0) AS tayangan,COALESCE(SUM(jenis='whatsapp_click'),0) AS whatsapp,COALESCE(SUM(jenis='pdf_download'),0) AS unduh_pdf FROM statistik_event WHERE dibuat_pada>=? AND dibuat_pada<?",start,end);
+ const penawaran=await one(env,'SELECT COUNT(*) AS n FROM permintaan_penawaran WHERE dibuat_pada>=? AND dibuat_pada<?',start,end),lamaran=await one(env,'SELECT COUNT(*) AS n FROM lamaran WHERE dibuat_pada>=? AND dibuat_pada<?',start,end);
+ const daily=await rows(env,"SELECT date(dibuat_pada,'+7 hours') AS tanggal,COALESCE(SUM(jenis='page_view'),0) AS tayangan,COUNT(DISTINCT CASE WHEN jenis='page_view' THEN visitor_id END) AS pengunjung FROM statistik_event WHERE dibuat_pada>=? AND dibuat_pada<? GROUP BY tanggal ORDER BY tanggal",start,end);
+ const pages=await rows(env,"SELECT halaman,target_id,COUNT(*) AS tayangan FROM statistik_event WHERE jenis='page_view' AND dibuat_pada>=? AND dibuat_pada<? GROUP BY halaman,target_id ORDER BY tayangan DESC,halaman,target_id LIMIT 10",start,end);
+ return {days:span,timezone:'Asia/Jakarta',today,overview:{...overview,penawaran:penawaran.n,lamaran:lamaran.n},daily,pages};
+}
+async function p2Admin(request,env,url){
+ const path=url.pathname.replace(/\/$/,''),method=request.method;
+ if(path==='/api/admin/statistik'&&method==='GET')return json(await statisticSummary(env,url.searchParams.get('days')));
+ if(path==='/api/admin/karier'&&method==='GET')return json({lowongan:await jobs(env),lamaran:await applications(env)});
+ const cv=path.match(/^\/api\/admin\/lamaran\/(\d+)\/cv$/);
+ if(cv&&method==='GET'){
+  const record=await one(env,'SELECT cv FROM lamaran WHERE id=?',id(cv[1]));if(!record)fail(404,'CV tidak ditemukan.');
+  const bytes=record.cv instanceof ArrayBuffer?new Uint8Array(record.cv):new Uint8Array(record.cv);
+  return new Response(bytes,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="CV-KWP-'+cv[1]+'.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex,nofollow','Content-Security-Policy':"sandbox; default-src 'none'"}});
+ }
+ const match=path.match(/^\/api\/admin\/(lowongan|lamaran)(?:\/(\d+))?$/);if(!match)return null;
+ const kind=match[1],recordId=match[2]?id(match[2]):null;
+ if(kind==='lowongan'&&(method==='POST'&&!recordId||method==='PUT'&&recordId)){
+  const data=cleanJob(await body(request,70000));if(recordId&&!await one(env,'SELECT id FROM lowongan WHERE id=?',recordId))fail(404,'Lowongan tidak ditemukan.');
+  const fields=['posisi','lokasi','tipe','deskripsi','tanggung_jawab','persyaratan','batas_lamaran','aktif'],values=fields.map(k=>data[k]);
+  const result=recordId?await db(env).prepare('UPDATE lowongan SET '+fields.map(k=>k+'=?').join(',')+' WHERE id=?').bind(...values,recordId).run():await db(env).prepare('INSERT INTO lowongan('+fields.join(',')+') VALUES ('+fields.map(()=>'?').join(',')+')').bind(...values).run();
+  return json({record:parseJob(await one(env,'SELECT * FROM lowongan WHERE id=?',recordId||result.meta.last_row_id))},recordId?200:201);
+ }
+ if(kind==='lamaran'&&method==='PUT'&&recordId){
+  const input=await body(request,1000);if(!['baru','ditinjau','wawancara','diterima','ditolak'].includes(input?.status))fail(400,'Status lamaran tidak valid.');
+  const result=await db(env).prepare('UPDATE lamaran SET status=? WHERE id=?').bind(input.status,recordId).run();if(!result.meta.changes)fail(404,'Lamaran tidak ditemukan.');
+  return json({record:parseApplication(await one(env,'SELECT '+APPLICATION_FIELDS+' FROM lamaran a JOIN lowongan l ON l.id=a.lowongan_id WHERE a.id=?',recordId))});
+ }
+ if(method==='DELETE'&&recordId){
+  if(!await one(env,'SELECT id FROM '+kind+' WHERE id=?',recordId))fail(404,'Data tidak ditemukan.');
+  if(kind==='lowongan'&&await one(env,'SELECT id FROM lamaran WHERE lowongan_id=? LIMIT 1',recordId))fail(409,'Lowongan memiliki lamaran. Nonaktifkan lowongan untuk menyimpan riwayatnya.');
+  try{await db(env).prepare('DELETE FROM '+kind+' WHERE id=?').bind(recordId).run();}catch(error){if(kind==='lowongan'&&String(error).includes('FOREIGN KEY'))fail(409,'Lowongan memiliki lamaran. Nonaktifkan lowongan untuk menyimpan riwayatnya.');throw error;}return json({ok:true});
+ }
+ fail(405,'Metode tidak didukung.');
+}
+
+async function jobPage(request,env,url){
+ const response=await env.ASSETS.fetch(request);if(!response.ok||!env.DB)return response;
+ const requested=url.searchParams.get('id'),record=requested&&/^\d+$/.test(requested)?await one(env,'SELECT id,posisi,deskripsi FROM lowongan WHERE id=? AND '+JOB_OPEN,id(requested)):null;
+ const headers=new Headers(response.headers);for(const name of ['content-length','etag','last-modified','content-encoding'])headers.delete(name);headers.set('Cache-Control','no-cache');let source=await response.text();
+ if(!record){headers.set('X-Robots-Tag','noindex,follow');return new Response(source,{status:404,headers});}
+ const title=htmlEscape(record.posisi+' | Karier KWP'),description=htmlEscape((record.deskripsi||'Informasi lowongan PT. Karya Wijaya Perkasa.').slice(0,180)),canonical='https://karyawijayaperkasa.pages.dev/detail-lowongan?id='+record.id;
+ source=source.replace(/<title>[^<]*<\/title>/,()=>'<title>'+title+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+description+'">').replace(/<link rel="canonical" href="[^"]*">/,()=>'<link rel="canonical" href="'+canonical+'">');
+ for(const [name,value]of [['title',title],['description',description],['url',canonical]])source=source.replace(new RegExp('<meta property="og:'+name+'" content="[^"]*">'),()=>'<meta property="og:'+name+'" content="'+value+'">');
+ return new Response(source,{status:200,headers});
+}
+
 async function api(request,env,ctx,url){
  const path=url.pathname.replace(/\/$/,'');const method=request.method;
  if(!['GET','HEAD'].includes(method))sameOrigin(request);
@@ -171,7 +282,11 @@ async function api(request,env,ctx,url){
  if(path.startsWith('/api/media/')&&method==='GET'){
   if(!env.MEDIA)fail(404,'Foto tidak ditemukan.');const key=path.split('/').pop();if(!/^[a-f0-9-]+\.(webp|png|jpg)$/.test(key))fail(404,'Foto tidak ditemukan.');const object=await env.MEDIA.get(key);if(!object)fail(404,'Foto tidak ditemukan.');return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable','X-Content-Type-Options':'nosniff'}});
  }
+ if(path==='/api/public/lowongan'&&method==='GET')return json({lowongan:await jobs(env,true)});
+ if(path==='/api/public/lamaran'&&method==='POST')return await submitApplication(request,env);
+ if(path==='/api/public/statistik'&&method==='POST')return await recordStatistic(request,env,ctx);
  const user=await requireUser(request,env);
+ const p2=await p2Admin(request,env,url);if(p2)return p2;
  if(path==='/api/admin/data'&&method==='GET')return json({...await getContent(env),penawaran:await inquiryList(env),user:{id:String(user.id),nama:user.nama,email:user.email},media:env.MEDIA?'r2':'d1'});
  const inquiry=path.match(/^\/api\/admin\/penawaran\/(\d+)$/);
  if(inquiry){
@@ -223,11 +338,12 @@ export default {
    if(url.pathname.startsWith('/api/'))return await api(request,env,ctx,url);
    if(url.pathname==='/sitemap.xml'){
     const projects=await rows(env,'SELECT p.id FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1 ORDER BY p.id');
-    const base='https://karyawijayaperkasa.pages.dev',paths=['/','/layanan',...projects.map(p=>'/detail-proyek?id='+p.id)];
+    const openJobs=await jobs(env,true);const base='https://karyawijayaperkasa.pages.dev',paths=['/','/layanan','/karier',...projects.map(p=>'/detail-proyek?id='+p.id),...openJobs.map(j=>'/detail-lowongan?id='+j.id)];
     return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(path=>'<url><loc>'+base+path+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public,max-age=300'}});
    }
+   if(request.method==='GET'&&/^\/detail-lowongan(?:\.html)?\/?$/.test(url.pathname))return await jobPage(request,env,url);
    if(request.method==='GET'&&/^\/detail-proyek(?:\.html)?\/?$/.test(url.pathname))return await projectPage(request,env,url);
-   if(/^\/(database|tests|quality-check)\//.test(url.pathname)||url.pathname.endsWith('.sql')||url.pathname.endsWith('.py')||url.pathname.endsWith('.bat'))return new Response('Not found',{status:404});
+   if(/^\/(database|tests|quality-check|referensi)\//.test(url.pathname)||url.pathname.endsWith('.sql')||url.pathname.endsWith('.py')||url.pathname.endsWith('.bat'))return new Response('Not found',{status:404});
    const admin=url.pathname==='/admin'||url.pathname.startsWith('/admin/');
    if(admin&&!/^\/admin\/(?:login(?:\.html)?\/?$|setup(?:\.html)?\/?$|assets\/)/.test(url.pathname)){
     if(!await currentUser(request,env))return Response.redirect(new URL('/admin/login.html',url),303);

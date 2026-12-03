@@ -1,7 +1,7 @@
 {
-  "status": "p1-source-tested-awaiting-user-deploy",
+  "status": "p2-source-tested-awaiting-migration-and-user-deploy",
   "repository": "dionnsadboyy/karyawijayaperkasa",
-  "base_commit": "436d2b05a65ca886260809a86c11cceb4b61d8d8",
+  "base_commit": "c8d32e1f187095d719c62087a792c21300f41415",
   "database": {
     "name": "kwp-db",
     "id": "c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23",
@@ -13,8 +13,12 @@
       "users",
       "layanan",
       "proyek",
-      "permintaan_penawaran"
-    ]
+      "permintaan_penawaran",
+      "lowongan",
+      "lamaran",
+      "statistik_event"
+    ],
+    "p2_tables_created_in_production": false
   },
   "initial_content": "Existing services/projects and photo import retained. No setup or reimport required for the current database.",
   "code": {
@@ -26,20 +30,20 @@
     "initial_content_import": true
   },
   "validation": {
-    "backend_tests_passed": 32,
-    "frontend_integration_tests_passed": 25,
-    "real_asset_import_tests_passed": 8,
-    "migration_tests_passed": 3,
-    "total_tests_passed": 68,
+    "total_tests_passed": 99,
     "failed": 0,
-    "database_engine": "real local SQLite via Node sqlite",
-    "interface_engine": "isolated happy-dom; not a live browser"
+    "backend_tests": 50,
+    "frontend_dom_tests": 35,
+    "source_import_tests": 8,
+    "historical_migration_tests": 3,
+    "asset_tests": 3,
+    "runtime": "Real local SQLite and isolated DOM, not production Cloudflare"
   },
   "pending": [
-    "Copy complete P1 source into existing repository, commit and push main",
-    "Verify Cloudflare deployment, submit one request and confirm admin inbox",
-    "Visually check desktop/mobile in the deployed browser",
-    "Supply verified legal/team/project outcome content when available"
+    "Run 003_p2_statistik_karier.sql in live Cloudflare D1 Console",
+    "Copy complete P2 source and push through existing repository owner account",
+    "Confirm Cloudflare deployment, inspect desktop/mobile, submit one quotation/application and verify private CV download",
+    "View statistics after visiting from browser without active admin session"
   ],
   "blockers": [
     "No authorized working GitHub write session or available visual preview route in this environment."
@@ -77,5 +81,23 @@
     "new_tables": 1,
     "additional_existing_table_columns": 0,
     "production_deployment_verified": false
+  },
+  "p2": {
+    "scope": [
+      "Filter dokumentasi berdasarkan kategori layanan",
+      "Download PDF final dengan kontak aktif",
+      "Statistik first-party pada admin",
+      "Lowongan, lamaran dan CV privat tanpa akun pelamar"
+    ],
+    "new_tables": [
+      "lowongan",
+      "lamaran",
+      "statistik_event"
+    ],
+    "production_migration_verified": false,
+    "production_deployment_verified": false,
+    "google_login": false,
+    "client_dashboard": false,
+    "pdf_contacts_updated": true
   }
 }

@@ -19,12 +19,22 @@
   await window.KWP_CMS_READY;
   const container=document.querySelector('#project-cards');if(!container)return;
   const data=window.KWP_DATA;
-  container.innerHTML=data.projects.map(p=>{
+  const filters=document.querySelector('#project-filters');
+  let selected=new URLSearchParams(location.search).get('proyek_kategori')||'';selected=data.aliases?.[selected]||selected;
+  if(!data.services.some(s=>s.id===selected))selected='';
+  if(filters){filters.innerHTML=[['','Semua proyek'],...data.services.map(s=>[s.id,s.label])].map(([id,label])=>`<button type="button" data-project-filter="${esc(id)}" aria-pressed="${id===selected}">${esc(label)}</button>`).join('');
+   filters.addEventListener('click',event=>{const button=event.target.closest('[data-project-filter]');if(!button)return;selected=button.dataset.projectFilter;const url=new URL(location.href);if(selected)url.searchParams.set('proyek_kategori',selected);else url.searchParams.delete('proyek_kategori');try{history.replaceState(null,'',url);}catch{}render();});}
+  function render(){
+  const projects=data.projects.filter(p=>!selected||p.service===selected);
+  container.innerHTML=projects.map(p=>{
    const category=data.services.find(s=>s.id===p.service),image=photo(p.photos?.[0]?.[0],data.cms),location=known(p.location);
    return `<article class="portfolio-card" data-p1-reveal><a class="portfolio-photo" href="detail-proyek.html?id=${encodeURIComponent(p.id)}" tabindex="-1" aria-hidden="true">${image?`<img src="${esc(image)}" alt="" loading="lazy" decoding="async">`:'<span class="portfolio-no-photo">Dokumentasi KWP</span>'}<span class="portfolio-photo-label">${esc(category?.label||'Dokumentasi proyek')}</span></a><div class="portfolio-copy"><h3><a href="detail-proyek.html?id=${encodeURIComponent(p.id)}">${esc(p.title)}</a></h3>${location?`<p class="portfolio-location">${esc(location)}</p>`:''}${known(p.subtitle)?`<p>${esc(p.subtitle)}</p>`:''}<a class="portfolio-detail" href="detail-proyek.html?id=${encodeURIComponent(p.id)}">Lihat detail <span aria-hidden="true">↗</span></a></div></article>`;
   }).join('');
   const section=document.querySelector('.portfolio');
-  if(!data.projects.length){container.innerHTML=`<p class="portfolio-empty">${data.backendUnavailable?'Dokumentasi belum dapat dimuat. Silakan coba kembali.':'Dokumentasi proyek sedang diperbarui.'}</p>`;}
+  if(!projects.length){container.innerHTML=`<p class="portfolio-empty">${data.backendUnavailable?'Dokumentasi belum dapat dimuat. Silakan coba kembali.':selected?'Belum ada dokumentasi pada kategori ini. Pilih kategori lain atau Semua proyek.':'Dokumentasi proyek sedang diperbarui.'}</p>`;}
+  filters?.querySelectorAll('[data-project-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.projectFilter===selected)));
+  const status=document.querySelector('#project-filter-status');if(status)status.textContent=projects.length+' dokumentasi ditampilkan';
   reveal(section);
+  }render();
  })();
 })();

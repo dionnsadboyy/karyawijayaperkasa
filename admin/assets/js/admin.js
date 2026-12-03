@@ -1,4 +1,4 @@
-(async function(){
+window.KWP_ADMIN_READY=(async function(){
  'use strict';
  const S=window.KWPAdminStore;
  const page=document.body.dataset.page;

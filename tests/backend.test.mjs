@@ -40,3 +40,28 @@ test('non-JSON mutations, unknown methods, and unknown record IDs fail safely',a
 test('logout clears the browser session cookie',async()=>{const app=await initialized();const response=await app.request('/api/auth/logout',{method:'POST',cookie:app.cookie});assert.equal(response.status,200);assert.ok(response.headers.get('Set-Cookie').includes('Max-Age=0'));});
 test('development-only SQL and launcher files are not served',async()=>{const app=setup();assert.equal((await app.request('/database/schema.sql')).status,404);assert.equal((await app.request('/admin/buka_admin.py')).status,404);assert.equal((await app.request('/tests/backend.test.mjs')).status,404);});
 test('login throttle caps repeated attempts within a single isolate',async()=>{const app=await initialized();let status;for(let i=0;i<9;i++)status=(await app.request('/api/auth/login',{method:'POST',data:{email:'rate-limit-only@example.invalid',password:'wrong'}})).status;assert.equal(status,429);});
+
+test('P0 service status defaults to waiting and changes independently of visibility',async()=>{
+ const a=await initialized();try{
+  const create=await a.request('/api/admin/layanan',{method:'POST',cookie:a.cookie,data:service});
+  assert.equal(create.status,201);assert.equal((await create.json()).record.status_legal,'menunggu izin');
+  let saved=await a.request('/api/admin/layanan/1',{method:'PUT',cookie:a.cookie,data:{...service,status_legal:'legal'}});
+  assert.equal(saved.status,200);assert.equal((await saved.json()).record.status_legal,'legal');
+  let content=await (await a.request('/api/public/content')).json();assert.equal(content.layanan[0].status_legal,'legal');
+  saved=await a.request('/api/admin/layanan/1',{method:'PUT',cookie:a.cookie,data:{...service,nama:'Judul berubah'}});
+  assert.equal((await saved.json()).record.status_legal,'legal','older form payload must not reset a saved status');
+  await a.request('/api/admin/layanan/1',{method:'PUT',cookie:a.cookie,data:{...service,status_legal:'menunggu izin',aktif:false}});
+  assert.equal(a.sqlite.prepare('SELECT status_legal FROM layanan').get().status_legal,'menunggu izin');
+  assert.equal((await (await a.request('/api/public/content')).json()).layanan.length,0);
+ }finally{a.sqlite.close();}
+});
+test('P0 rejects every legal-status value outside the two agreed choices',async()=>{
+ const a=await initialized();try{
+  for(const status of ['',null,'belum diisi','LEGAL','legal<script>',true,1]){
+   const response=await a.request('/api/admin/layanan',{method:'POST',cookie:a.cookie,data:{...service,status_legal:status}});
+   assert.equal(response.status,400,String(status));
+  }
+  assert.equal(a.sqlite.prepare('SELECT COUNT(*) n FROM layanan').get().n,0);
+  assert.equal((await a.request('/api/admin/layanan',{method:'POST',data:{...service,status_legal:'legal'}})).status,401);
+ }finally{a.sqlite.close();}
+});

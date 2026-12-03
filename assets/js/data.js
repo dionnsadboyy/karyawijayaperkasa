@@ -1,13 +1,14 @@
-/* Data sementara. Ubah isi di sini; tidak memerlukan database. */
+/* Konten awal yang disetujui; setelah setup, layanan dan proyek dikelola melalui admin. */
 window.KWP_DATA = {
   "config": {
     "company": "PT. Karya Wijaya Perkasa",
     "division": "polaruang.studio",
-    "whatsappNumber": "",
-    "whatsappDisplay": "0851-5671-XXXX",
+    "whatsappNumber": "083865639264",
+    "whatsappDisplay": "083865639264",
     "instagram": "@karyawijayaperkasa",
-    "websiteDisplay": "www.karyawijayaperkasa.com",
-    "year": 2026
+    "websiteDisplay": "karyawijayaperkasa.pages.dev",
+    "year": 2026,
+    "websiteUrl": "https://karyawijayaperkasa.pages.dev/"
   },
   "services": [
     {
@@ -41,7 +42,8 @@ window.KWP_DATA = {
           "Dokumentasi As-Built Drawings",
           "Penyusunan gambar terbangun (As-Built) yang akurat sesuai kondisi aktual di lapangan sebagai arsip teknis pemilik gedung."
         ]
-      ]
+      ],
+      "status_legal": "menunggu izin"
     },
     {
       "id": "konstruksi",
@@ -73,7 +75,8 @@ window.KWP_DATA = {
           "Integrasi Langsung Design-to-Build",
           "Eksekusi lapangan mengacu langsung pada gambar teknis internal untuk meminimalkan deviasi dan mempercepat progres fisik."
         ]
-      ]
+      ],
+      "status_legal": "menunggu izin"
     },
     {
       "id": "arsitektural",
@@ -106,7 +109,8 @@ window.KWP_DATA = {
           "Serah Terima Siap Pakai (Turnkey)",
           "Memastikan seluruh detail estetika dan kenyamanan ruang selesai sempurna sebelum gedung dioperasikan."
         ]
-      ]
+      ],
+      "status_legal": "menunggu izin"
     },
     {
       "id": "mep",
@@ -139,7 +143,8 @@ window.KWP_DATA = {
           "Tata Udara & Ventilasi (HVAC)",
           "Perencanaan dan pemasangan sistem sirkulasi udara serta pendingin ruangan untuk kenyamanan dan efisiensi energi bangunan."
         ]
-      ]
+      ],
+      "status_legal": "menunggu izin"
     },
     {
       "id": "manajemen",
@@ -169,10 +174,11 @@ window.KWP_DATA = {
         ],
         [
           "shield-check",
-          "Kepatuhan Penuh Standar K3 (HSE)",
+          "Penerapan Standar K3 (HSE)",
           "Penerapan protokol keselamatan kerja secara disiplin, termasuk kewajiban penggunaan Alat Pelindung Diri (APD) di seluruh zona proyek."
         ]
-      ]
+      ],
+      "status_legal": "menunggu izin"
     }
   ],
   "projects": [

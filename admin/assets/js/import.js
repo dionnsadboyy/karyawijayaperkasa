@@ -20,7 +20,7 @@
   for(const [index,item] of source.services.entries()){
    const id=index+1;serviceIds.set(item.id,id);const foto=[];
    for(const imageId of item.photos||[])foto.push(await photo(imageId));
-   records.push({kind:'layanan',record:{id,nama:clean(item.label),judul:clean(item.title),deskripsi:plain(item.support),rincian:(item.cards||[]).map(card=>({icon:card[0],judul:clean(card[1]),deskripsi:clean(card[2])})),foto,urutan:id,aktif:true}});
+   records.push({kind:'layanan',record:{id,nama:clean(item.label),judul:clean(item.title),deskripsi:plain(item.support),rincian:(item.cards||[]).map(card=>({icon:card[0],judul:clean(card[1]),deskripsi:clean(card[2])})),foto,urutan:id,status_legal:'menunggu izin',aktif:true}});
   }
   for(const [index,item] of source.projects.entries()){
    const layananId=serviceIds.get(item.service);if(!layananId)throw new Error('Layanan untuk dokumentasi proyek tidak ditemukan.');const foto=[];

@@ -1,3 +1,8 @@
+P0: untuk database lama yang sudah dipakai, ikuti ../BACA_DULU_P0.txt.
+Jalankan migrasi status_legal sekali; jangan ulang setup akun atau impor foto.
+Status layanan diubah lewat Edit layanan > Status perizinan > Simpan perubahan.
+Pilihan hanya Legal / Menunggu izin; default Menunggu izin, terpisah dari Aktif.
+
 ADMIN KWP - INTEGRASI CLOUDFLARE D1
 
 STATUS KODE
@@ -16,7 +21,7 @@ KONFIGURASI CLOUDFLARE
 1. Proyek Pages: karyawijayaperkasa, repo dionnsadboyy/karyawijayaperkasa.
 2. Database D1 kwp-db sudah dibuat, ID:
    c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23
-3. Jalankan database/schema.sql di console D1. Skrip idempoten dan tidak
+3. Untuk DATABASE BARU, jalankan database/schema.sql di console D1. Skrip idempoten dan tidak
    mengisi data contoh. Eksekusi langsung terakhir belum terverifikasi.
 4. Pages > Settings > Bindings: binding DB menuju kwp-db.
 5. Pages > Settings > Variables and Secrets: buat SESSION_SECRET dan

@@ -36,6 +36,7 @@
  function icon(name){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.layers}</svg>`;}
  function hydrate(scope=document){scope.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));}
  function toast(message,error=false){const el=$('.toast');if(!el)return;el.textContent=message;el.classList.toggle('error',error);el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,5000);}
+ function legalBadge(status){const legal=status==='legal';return `<span class="badge permit-status ${legal?'legal':'pending'}">${legal?'Legal':'Menunggu izin'}</span>`;}
  function badge(active){return `<span class="badge${active?'':' off'}">${active?'Aktif':'Nonaktif'}</span>`;}
  function safePhoto(path){return typeof path==='string'&&(/^(?:\/assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpg|jpeg)|\/api\/media\/[a-f0-9-]+\.(?:webp|png|jpg))$/.test(path)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path))?path:'';}
  function thumb(row){const src=safePhoto(row.foto?.[0]?.path);return src?`<img class="thumb" src="${src}" alt="" loading="lazy">`:`<span class="thumb-fallback">${icon('image')}</span>`;}
@@ -83,7 +84,7 @@
  }
  function showRecord(kind,id){
   const row=S.get(kind,id);if(!row){toast('Data tidak ditemukan.',true);return;}
-  const fields=kind==='layanan'?[['Nama kategori',row.nama],['Judul utama',row.judul],['Deskripsi',row.deskripsi],['Urutan',row.urutan],['Status',row.aktif?'Aktif':'Nonaktif']]:[['Nama proyek',row.nama],['Kategori layanan',S.get('layanan',row.layanan_id)?.nama],['Deskripsi',row.deskripsi],['Lokasi',row.lokasi],['Nama klien',row.klien],['Periode',row.periode],['Peran KWP',row.peran_kwp],['Status',row.aktif?'Aktif':'Nonaktif']];
+  const fields=kind==='layanan'?[['Nama kategori',row.nama],['Judul utama',row.judul],['Deskripsi',row.deskripsi],['Urutan',row.urutan],['Status perizinan',row.status_legal==='legal'?'Legal':'Menunggu izin'],['Status',row.aktif?'Aktif':'Nonaktif']]:[['Nama proyek',row.nama],['Kategori layanan',S.get('layanan',row.layanan_id)?.nama],['Deskripsi',row.deskripsi],['Lokasi',row.lokasi],['Nama klien',row.klien],['Periode',row.periode],['Peran KWP',row.peran_kwp],['Status',row.aktif?'Aktif':'Nonaktif']];
   let body='<dl class="modal-details">'+fields.map(([key,value])=>`<div><dt>${key}</dt><dd>${esc(value||'Belum diisi')}</dd></div>`).join('');
   if(kind==='layanan'&&row.rincian?.length)body+=`<div><dt>Rincian layanan</dt><dd><ol class="modal-list">${row.rincian.map(r=>`<li><strong>${esc(r.judul)}</strong><br>${esc(r.deskripsi)}</li>`).join('')}</ol></dd></div>`;
   if(row.foto?.length)body+=`<div><dt>Foto</dt><dd class="modal-gallery">${row.foto.filter(f=>safePhoto(f.path)).map(f=>`<figure><img src="${safePhoto(f.path)}" alt="${esc(f.caption||row.nama)}"><figcaption>${esc(f.caption||'Tanpa keterangan')}</figcaption></figure>`).join('')}</dd></div>`;
@@ -98,7 +99,7 @@
    const query=$('#search').value.trim().toLocaleLowerCase('id'),status=$('#filter-status').value,service=$('#filter-service')?.value||'';
    const all=kind==='layanan'?sortedServices():S.list('proyek').reverse();
    const rows=all.filter(row=>`${row.nama} ${kind==='layanan'?row.judul:row.lokasi||''}`.toLocaleLowerCase('id').includes(query)&&(status===''||Boolean(row.aktif)===(status==='1'))&&(!service||row.layanan_id===service));
-   $('#records').innerHTML=rows.map(row=>{const actions=`<div class="row-actions"><button type="button" class="button secondary" data-view="${esc(row.id)}" data-kind="${kind}">Lihat</button><a class="button secondary" href="${kind}-form.html?id=${encodeURIComponent(row.id)}">Edit</a><button type="button" class="icon-btn danger" data-delete="${esc(row.id)}" aria-label="Hapus ${esc(row.nama)}">${icon('trash')}</button></div>`;return kind==='layanan'?`<tr><td>${esc(row.urutan)}</td><td><strong>${esc(row.nama)}</strong></td><td>${esc(row.judul)}</td><td>${badge(row.aktif)}</td><td>${actions}</td></tr>`:`<tr><td><div class="cell-name">${thumb(row)}<strong>${esc(row.nama)}</strong></div></td><td>${esc(S.get('layanan',row.layanan_id)?.nama||'Layanan tidak ditemukan')}</td><td>${esc(row.lokasi||'Belum diisi')}</td><td>${badge(row.aktif)}</td><td>${actions}</td></tr>`;}).join('');
+   $('#records').innerHTML=rows.map(row=>{const actions=`<div class="row-actions"><button type="button" class="button secondary" data-view="${esc(row.id)}" data-kind="${kind}">Lihat</button><a class="button secondary" href="${kind}-form.html?id=${encodeURIComponent(row.id)}">Edit</a><button type="button" class="icon-btn danger" data-delete="${esc(row.id)}" aria-label="Hapus ${esc(row.nama)}">${icon('trash')}</button></div>`;return kind==='layanan'?`<tr><td>${esc(row.urutan)}</td><td><strong>${esc(row.nama)}</strong></td><td>${esc(row.judul)}</td><td>${legalBadge(row.status_legal)}</td><td>${badge(row.aktif)}</td><td>${actions}</td></tr>`:`<tr><td><div class="cell-name">${thumb(row)}<strong>${esc(row.nama)}</strong></div></td><td>${esc(S.get('layanan',row.layanan_id)?.nama||'Layanan tidak ditemukan')}</td><td>${esc(row.lokasi||'Belum diisi')}</td><td>${badge(row.aktif)}</td><td>${actions}</td></tr>`;}).join('');
    $('.table-scroll').hidden=!all.length;
    $('#record-count').textContent=rows.length===all.length?`${all.length} ${kind}`:`${rows.length} dari ${all.length} ${kind}`;
    $('#list-empty').innerHTML=rows.length?'':all.length?empty('Tidak ada hasil yang cocok','Coba ubah pencarian atau filter yang dipilih.'):empty(`Belum ada ${kind}`,kind==='layanan'?'Tambahkan kategori layanan pertama untuk mulai mengelola isi website.':'Dokumentasikan pekerjaan dan hubungkan dengan layanan yang sesuai.',`${kind}-form.html`,`Tambah ${kind}`);
@@ -124,7 +125,7 @@
   const services=sortedServices();$('#layanan_id').insertAdjacentHTML('beforeend',services.map(s=>`<option value="${esc(s.id)}">${esc(s.nama)}${s.aktif?'':' (Nonaktif)'}</option>`).join(''));
   if(!services.length){$('#form-notice').innerHTML='<div class="form-notice">Belum ada layanan. <a href="layanan-form.html">Tambahkan layanan terlebih dahulu</a> agar proyek dapat dikategorikan.</div>';$('#save-record').disabled=true;}
  }
- for(const field of ['nama','judul','deskripsi','urutan','layanan_id','lokasi','klien','periode','peran_kwp'])if($('#'+field)&&record?.[field]!=null)$('#'+field).value=record[field];
+ for(const field of ['nama','judul','deskripsi','urutan','status_legal','layanan_id','lokasi','klien','periode','peran_kwp'])if($('#'+field)&&record?.[field]!=null)$('#'+field).value=record[field];
  if(record)$('#aktif').checked=Boolean(record.aktif);
  if(kind==='layanan'&&!record)$('#urutan').value=Math.max(0,...S.list('layanan').map(s=>Number(s.urutan)||0))+1;
  form.addEventListener('input',()=>dirty=true);form.addEventListener('change',()=>dirty=true);
@@ -169,7 +170,7 @@
   const value=name=>$('#'+name).value.trim();
   const data={nama:value('nama'),deskripsi:value('deskripsi'),foto:photos,aktif:$('#aktif').checked};
   if(id)data.id=id;
-  if(kind==='layanan'){data.judul=value('judul');data.urutan=Number(value('urutan'));data.rincian=details.map(d=>({icon:d.icon,judul:d.judul.trim(),deskripsi:d.deskripsi.trim()}));}
+  if(kind==='layanan'){data.judul=value('judul');data.urutan=Number(value('urutan'));data.status_legal=value('status_legal');data.rincian=details.map(d=>({icon:d.icon,judul:d.judul.trim(),deskripsi:d.deskripsi.trim()}));}
   else for(const key of ['layanan_id','lokasi','klien','periode','peran_kwp'])data[key]=value(key);
   try{$('#save-record').disabled=true;$('#save-record').textContent='Menyimpan...';await S.save(kind,data);dirty=false;location.href=`${kind}.html?saved=1`;}catch(error){$('#save-record').disabled=false;$('#save-record').textContent=record?'Simpan perubahan':`Simpan ${kind}`;toast(error.message,true);}
  });

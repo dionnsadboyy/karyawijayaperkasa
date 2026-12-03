@@ -44,3 +44,50 @@ test('public project page uses persisted metadata and photo paths',async()=>{con
 test('all inactive services show an intentional empty public state',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',{...service,aktif:false});const w=await a.mount('index.html','',true);assert.equal(w.KWP_DATA.services.length,0);assert.match(w.document.querySelector('#layanan').textContent,/sedang diperbarui/);}finally{await a.close();}});
 test('deleting all services never restores old static placeholders after setup',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);await a.json('/api/admin/layanan/1',undefined,'DELETE');const w=await a.mount('index.html','',true);assert.equal(w.KWP_DATA.services.length,0);assert.equal(w.document.querySelectorAll('.service-tab').length,0);}finally{await a.close();}});
 test('service and project ID collisions cannot show documentation for the wrong service',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);await a.json('/api/admin/layanan',{...service,nama:'Konstruksi',urutan:2});await a.json('/api/admin/proyek',{nama:'Proyek kategori kedua',layanan_id:'2',foto:[],aktif:true});let w=await a.mount('index.html','?kategori=1',true);assert.match(w.document.querySelector('[data-nav="proyek"]').href,/layanan=1$/);w=await a.mount('detail-proyek.html','?layanan=1',true);assert.equal(w.document.querySelector('#project-title').textContent,'Dokumentasi Belum Tersedia');assert.match(w.document.querySelector('#back-service').href,/kategori=1$/);}finally{await a.close();}});
+
+test('P0 admin form persists both permit choices and renders them in list and read modal',async()=>{
+ const a=await app();try{
+  await a.initialize();let w=await a.mount('admin/layanan-form.html');
+  assert.equal(w.document.querySelector('#status_legal').value,'menunggu izin');
+  assert.deepEqual([...w.document.querySelector('#status_legal').options].map(o=>o.value),['menunggu izin','legal']);
+  fill(w,'nama','Layanan izin');fill(w,'judul','Judul');submit(w);await a.flush();
+  assert.equal(a.sqlite.prepare('SELECT status_legal FROM layanan').get().status_legal,'menunggu izin');
+  w=await a.mount('admin/layanan-form.html','?id=1');fill(w,'status_legal','legal');submit(w);await a.flush();
+  assert.equal(a.sqlite.prepare('SELECT status_legal FROM layanan').get().status_legal,'legal');
+  w=await a.mount('admin/layanan.html');assert.equal(w.document.querySelector('.permit-status.legal').textContent,'Legal');
+  w.document.querySelector('[data-view]').click();assert.match(w.document.querySelector('#modal-content').textContent,/Status perizinanLegal/);
+  w=await a.mount('admin/layanan-form.html','?id=1');assert.equal(w.document.querySelector('#status_legal').value,'legal');
+  fill(w,'status_legal','menunggu izin');submit(w);await a.flush();
+  assert.equal(a.sqlite.prepare('SELECT aktif FROM layanan').get().aktif,1,'changing permit status must not hide the service');
+ }finally{await a.close();}
+});
+test('P0 public badges track saved status per panel in both public pages',async()=>{
+ const a=await app();try{
+  await a.initialize();await a.json('/api/admin/layanan',service);
+  await a.json('/api/admin/layanan',{...service,nama:'Layanan legal',urutan:2,status_legal:'legal'});
+  for(const file of ['index.html','layanan.html']){
+   const w=await a.mount(file,'',true);const badges=[...w.document.querySelectorAll('.service-footer [data-legal-status]')];
+   assert.equal(badges.length,2);assert.equal(badges[0].textContent,'Menunggu izin');assert.equal(badges[1].textContent,'Legal');
+   assert.equal(badges[0].classList.contains('is-pending'),true);assert.equal(badges[1].classList.contains('is-legal'),true);
+   w.document.querySelector('[data-category="2"]').click();assert.equal(w.document.querySelector('#panel-2').hidden,false);
+   assert.equal(w.document.querySelector('#panel-2 [data-legal-status]').textContent,'Legal');
+  }
+ }finally{await a.close();}
+});
+test('P0 contact and all WhatsApp CTAs use final number while keeping internal division in profile',async()=>{
+ const a=await app();try{
+  await a.initialize();await a.json('/api/admin/layanan',service);
+  for(const file of ['index.html','layanan.html','detail-proyek.html']){
+   const w=await a.mount(file,'',true);const opened=[];w.open=(...args)=>opened.push(args);
+   const buttons=[...w.document.querySelectorAll('[data-contact]')];assert.ok(buttons.length);
+   for(const button of buttons)button.click();
+   assert.equal(opened.length,buttons.length);for(const [url,target] of opened){assert.match(url,/^https:\/\/wa\.me\/6283865639264\?text=/);assert.equal(target,'_blank');}
+   if(file!=='detail-proyek.html'){
+    assert.equal(w.document.querySelector('[data-phone-display]').textContent,'083865639264');
+    assert.ok(!w.document.querySelector('.contact-table').textContent.includes('Divisi Teknis'));
+    assert.equal(w.document.querySelector('[data-website-display]').href,'https://karyawijayaperkasa.pages.dev/');
+    assert.ok(w.document.body.textContent.includes('polaruang.studio'));
+   }
+  }
+ }finally{await a.close();}
+});

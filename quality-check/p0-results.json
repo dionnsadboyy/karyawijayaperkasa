@@ -1,0 +1,44 @@
+{
+  "status": "passed",
+  "checked_at": "2026-12-03",
+  "tests": {
+    "total": 49,
+    "passed": 49,
+    "failed": 0,
+    "backend": 24,
+    "frontend_integration": 15,
+    "real_asset_import": 8,
+    "migration": 2
+  },
+  "html_files_checked": 11,
+  "broken_local_asset_links": [],
+  "js_syntax": "passed",
+  "git_diff_check": "passed",
+  "original_images_fonts_logos_icons": "unchanged",
+  "database_change": {
+    "new_tables": 0,
+    "new_columns": [
+      "layanan.status_legal"
+    ],
+    "values": [
+      "legal",
+      "menunggu izin"
+    ],
+    "default": "menunggu izin",
+    "existing_rows_default_to_waiting": true,
+    "accounts_projects_photos_ids_preserved": true
+  },
+  "public_service_badges": {
+    "position": "right end of service panel footer",
+    "static_panels_per_page": 5,
+    "dynamic_status_roundtrip": "passed",
+    "visibility_independent": "passed"
+  },
+  "verification_scope": {
+    "database": "real local SQLite, not production Cloudflare D1",
+    "interface": "happy-dom integration, not a visual browser review",
+    "live_deployment": "not performed",
+    "live_migration": "not performed",
+    "visual_browser_review": "not performed; preview route unavailable for verified browser QA"
+  }
+}

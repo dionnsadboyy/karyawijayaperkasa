@@ -183,3 +183,12 @@
  .site-footer{display:none!important}
  .motion-scope [data-reveal],.cover-play .type-char,.cover-play .cover-photo,.cover-play .cover-subtitle,.cover-play .company-motto,.cover-play .cover-button{animation:none!important;opacity:var(--reveal-opacity,1)!important;transform:none!important;translate:none!important;clip-path:none!important;stroke-dashoffset:0!important}
 }
+
+
+/* P0: status perizinan sejajar footer kiri, tanpa mengubah animasi panel. */
+.service-panel .service-footer{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.service-panel .service-footer .service-footer-copy{flex:1 1 420px;min-width:0;margin:0}
+.service-panel .permit-badge{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:32px;max-width:100%;margin:0 0 0 auto;padding:6px 12px;border:1px solid #e7c37a80;border-radius:999px;background:#493719e8;color:#ffebbe;font-size:.875rem;font-weight:650;font-style:normal;line-height:1.35;white-space:nowrap}
+.service-panel .permit-badge.is-legal{border-color:#7dcba280;background:#183f2ee8;color:#d5f5df}
+.contact-table a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:680px){.service-panel .service-footer{gap:12px}.service-panel .service-footer .service-footer-copy{flex-basis:100%}}

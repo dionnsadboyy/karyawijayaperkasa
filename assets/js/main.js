@@ -15,6 +15,13 @@
     if (!panel) return;
     const tab = document.getElementById(`tab-${service.id}`);
     if (tab) tab.textContent = service.label;
+    const legalBadge = panel.querySelector('[data-legal-status]');
+    if (legalBadge) {
+      const legal = service.status_legal === 'legal';
+      legalBadge.textContent = legal ? 'Legal' : 'Menunggu izin';
+      legalBadge.classList.toggle('is-legal', legal);
+      legalBadge.classList.toggle('is-pending', !legal);
+    }
     panel.querySelector('.service-heading-row p').textContent = service.label;
     panel.querySelector('h2').textContent = service.title;
     // Hanya format penekanan yang dipakai oleh materi asli, tanpa markup bebas.
@@ -119,6 +126,10 @@
   document.querySelectorAll('[data-phone-display]').forEach(node => {
     const display = data.config.whatsappDisplay;
     node.textContent = contactNumber() && (!display || /x/i.test(display)) ? `+${contactNumber()}` : display;
+  });
+  document.querySelectorAll('[data-website-display]').forEach(link => {
+    link.textContent = data.config.websiteDisplay;
+    link.href = data.config.websiteUrl || 'https://karyawijayaperkasa.pages.dev/';
   });
   document.querySelectorAll('[data-contact]').forEach(button => {
     button.addEventListener('click', () => {

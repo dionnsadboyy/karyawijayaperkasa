@@ -65,6 +65,8 @@ function cleanPhotos(value){if(!Array.isArray(value)||value.length>12)fail(400,'
 function cleanRecord(kind,data){
  const result={nama:text(data.nama,'Nama',240,true),deskripsi:text(data.deskripsi,'Deskripsi',6000),foto:cleanPhotos(data.foto||[]),aktif:data.aktif===true||data.aktif===1?1:0};
  if(kind==='layanan'){
+  result.status_legal=data.status_legal===undefined?'menunggu izin':data.status_legal;
+  if(!['legal','menunggu izin'].includes(result.status_legal))fail(400,'Status perizinan harus legal atau menunggu izin.');
   result.judul=text(data.judul,'Judul utama',240,true);result.urutan=Number(data.urutan);if(!Number.isInteger(result.urutan)||result.urutan<1||result.urutan>999)fail(400,'Urutan kategori harus 1 sampai 999.');
   if(!Array.isArray(data.rincian)||data.rincian.length>40)fail(400,'Maksimal 40 rincian layanan.');
   result.rincian=data.rincian.map(r=>({icon:icons.has(r.icon)?r.icon:'layers',judul:text(r.judul,'Judul rincian',240,true),deskripsi:text(r.deskripsi,'Penjelasan rincian',3000)}));
@@ -72,7 +74,7 @@ function cleanRecord(kind,data){
  if(encoder.encode(JSON.stringify(result)).length>MAX_JSON)fail(413,'Ukuran keseluruhan data terlalu besar. Kurangi foto atau rincian.');
  return result;
 }
-function parseRow(row){const result={...row,id:String(row.id),aktif:Boolean(row.aktif),foto:JSON.parse(row.foto||'[]')};if('rincian'in row)result.rincian=JSON.parse(row.rincian||'[]');if('layanan_id'in row)result.layanan_id=String(row.layanan_id);return result;}
+function parseRow(row){const result={...row,id:String(row.id),aktif:Boolean(row.aktif),foto:JSON.parse(row.foto||'[]')};if('rincian'in row){result.rincian=JSON.parse(row.rincian||'[]');result.status_legal=row.status_legal==='legal'?'legal':'menunggu izin';}if('layanan_id'in row)result.layanan_id=String(row.layanan_id);return result;}
 async function getContent(env,publicOnly=false){
  const services=await rows(env,`SELECT * FROM layanan${publicOnly?' WHERE aktif=1':''} ORDER BY urutan,id`);
  const projects=await rows(env,publicOnly?'SELECT p.* FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1 ORDER BY p.id DESC':'SELECT * FROM proyek ORDER BY id');
@@ -97,7 +99,7 @@ async function api(request,env,ctx,url){
   const kind=payload.kind;if(!['layanan','proyek'].includes(kind))fail(400,'Jenis data tidak dikenal.');
   if(!payload.record||typeof payload.record!=='object')fail(400,'Data impor tidak valid.');const recordId=id(payload.record.id),data=cleanRecord(kind,payload.record);
   if(kind==='proyek'&&!await one(env,'SELECT id FROM layanan WHERE id=?',data.layanan_id))fail(400,'Impor layanan terkait terlebih dahulu.');
-  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
+  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','status_legal','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
   const values=fields.map(key=>['rincian','foto'].includes(key)?JSON.stringify(data[key]):data[key]);
   const result=await db(env).prepare(`INSERT INTO ${kind} (id,${fields.join(',')}) VALUES (?,${fields.map(()=>'?').join(',')}) ON CONFLICT(id) DO NOTHING`).bind(recordId,...values).run();
   const stored=await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId);
@@ -139,10 +141,12 @@ async function api(request,env,ctx,url){
  const match=path.match(/^\/api\/admin\/(layanan|proyek)(?:\/(\d+))?$/);if(!match)fail(404,'Halaman API tidak ditemukan.');
  const kind=match[1],recordId=match[2]?id(match[2]):null;
  if(method==='POST'&&!recordId||method==='PUT'&&recordId){
-  const data=cleanRecord(kind,await body(request));
-  if(kind==='proyek'&&!await one(env,'SELECT id FROM layanan WHERE id=?',data.layanan_id))fail(400,'Kategori layanan tidak ditemukan.');
+  const payload=await body(request);
   const previous=recordId?await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId):null;if(recordId&&!previous)fail(404,'Data tidak ditemukan.');
-  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
+  if(kind==='layanan'&&previous&&payload.status_legal===undefined)payload.status_legal=previous.status_legal??'menunggu izin';
+  const data=cleanRecord(kind,payload);
+  if(kind==='proyek'&&!await one(env,'SELECT id FROM layanan WHERE id=?',data.layanan_id))fail(400,'Kategori layanan tidak ditemukan.');
+  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','status_legal','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
   const values=fields.map(key=>['rincian','foto'].includes(key)?JSON.stringify(data[key]):data[key]);
   let result;
   if(recordId)result=await db(env).prepare(`UPDATE ${kind} SET ${fields.map(key=>`${key}=?`).join(',')} WHERE id=?`).bind(...values,recordId).run();

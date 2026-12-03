@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS layanan (
   rincian TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(rincian) AND json_type(rincian) = 'array'),
   foto TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(foto) AND json_type(foto) = 'array'),
   urutan INTEGER NOT NULL DEFAULT 1 CHECK(urutan BETWEEN 1 AND 999),
+  status_legal TEXT NOT NULL DEFAULT 'menunggu izin' CHECK(status_legal IN ('legal', 'menunggu izin')),
   aktif INTEGER NOT NULL DEFAULT 1 CHECK(aktif IN (0, 1))
 );
 

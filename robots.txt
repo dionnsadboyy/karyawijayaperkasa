@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /database/
+Disallow: /tests/
+Disallow: /quality-check/
+Sitemap: https://karyawijayaperkasa.pages.dev/sitemap.xml

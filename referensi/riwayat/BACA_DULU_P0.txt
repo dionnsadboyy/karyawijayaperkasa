@@ -1,0 +1,48 @@
+KWP - PROJECT FINAL P0
+03 Desember 2026
+
+PAKAI UNTUK PROJECT CLOUDFLARE PAGES YANG SUDAH ADA
+
+1. Jalankan isi database/migrations/001_p0_status_legal.sql SATU KALI
+   pada Console D1 kwp-db sebelum mengunggah perubahan website.
+   File ini menambah tepat satu kolom: layanan.status_legal.
+   Semua layanan yang sudah ada mendapat nilai awal "menunggu izin".
+   Akun, proyek, foto, ID, serta status aktif/nonaktif tetap dipertahankan.
+   Hanya judul rincian K3 bawaan lama yang dicocokkan persis dan diperhalus.
+
+2. Salin isi folder project ini ke folder repository KWP di komputer.
+   Pertahankan folder .git milik repository yang sudah ada.
+   Jangan menghapus database, membuat ulang akun, atau menjalankan setup lagi.
+
+3. Commit dan push perubahan ke main seperti biasa. Tunggu deployment
+   Cloudflare selesai. Binding DB dan secret login tetap memakai yang lama.
+
+4. Login dengan akun admin yang sudah ada. Buka Layanan > Edit.
+   Pilihan Status perizinan hanya: Menunggu izin dan Legal.
+   Pilih lalu klik Simpan perubahan. Status muncul di kanan bawah panel
+   layanan, sejajar tulisan footer kiri. Aktif/nonaktif tetap diatur terpisah.
+
+PENTING
+- Jangan menjalankan ulang ALTER jika kolom status_legal sudah ditambahkan.
+  Cek lewat PRAGMA table_info(layanan); jika ragu.
+- database/schema.sql untuk database BARU. CREATE TABLE IF NOT EXISTS
+  tidak menambahkan kolom pada database lama. Pilih schema ATAU migrasi,
+  sesuai kondisi database, jangan jalankan keduanya untuk upgrade yang sama.
+- File HTML yang dibuka langsung hanya untuk melihat tampilan statis.
+  Login dan simpan data memerlukan Cloudflare Pages + D1.
+
+ISI P0
+- Kontak: hapus baris Divisi Teknis & Desain saja. Hubungan internal
+  polaruang.studio pada profil, layanan, dan footer tetap dipakai.
+- WhatsApp final: 083865639264. Semua tombol konsultasi memakai nomor ini.
+- Website sementara: https://karyawijayaperkasa.pages.dev/
+- karyawijayaperkasa.com masih rencana, belum dijadikan tautan aktif.
+- Tambah satu kolom status_legal, dua nilai legal / menunggu izin.
+  Default semua layanan baru dan lama: menunggu izin.
+  Tidak ada kolom catatan tambahan dan tidak ada tabel baru.
+- Perhalus tiga redaksi yang sudah disepakati pada pembahasan P0.
+
+Paket ini berisi source project lengkap beserta aset asli.
+Tidak memuat password admin, nilai secret produksi, atau salinan database live.
+Pengujian lokal: lihat quality-check/p0-results.json.
+Deployment dan migrasi D1 produksi tetap dilakukan di akun Cloudflare Anda.

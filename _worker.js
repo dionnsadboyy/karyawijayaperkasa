@@ -1,4 +1,4 @@
-/* KWP Pages: authenticated admin, three-table D1 CMS, optional R2 media.
+/* KWP Pages: authenticated admin, D1 CMS and quotation inbox, optional R2 media.
    Secrets belong to Cloudflare environment settings, never this repository. */
 const COOKIE='__Host-kwp_session';
 const SESSION_SECONDS=8*60*60;
@@ -6,9 +6,11 @@ const MAX_JSON=1900000;
 const INLINE_PHOTO_LIMIT=1800000;
 const encoder=new TextEncoder();
 const attempts=new Map();
+const inquiries=new Map(); // Best-effort per-isolate limit. Not a distributed anti-spam service.
 class HttpError extends Error { constructor(status,message){super(message);this.status=status;} }
 function json(value,status=200,headers={}){return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});}
 function fail(status,message){throw new HttpError(status,message);}
+const htmlEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const b64=bytes=>btoa(String.fromCharCode(...bytes));
 const unb64=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 const url64=bytes=>b64(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -80,11 +82,36 @@ async function getContent(env,publicOnly=false){
  const projects=await rows(env,publicOnly?'SELECT p.* FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1 ORDER BY p.id DESC':'SELECT * FROM proyek ORDER BY id');
  return {layanan:services.map(parseRow),proyek:projects.map(parseRow)};
 }
+function parseInquiry(row){return {...row,id:String(row.id),layanan_id:String(row.layanan_id)};}
+async function inquiryList(env){return (await rows(env,'SELECT p.*,l.nama AS layanan_nama FROM permintaan_penawaran p JOIN layanan l ON l.id=p.layanan_id ORDER BY p.id DESC')).map(parseInquiry);}
+function inquiryThrottle(request){
+ const now=Date.now(),key=request.headers.get('CF-Connecting-IP')||'local';
+ for(const [ip,entry] of inquiries)if(entry.until<=now)inquiries.delete(ip);
+ const entry=inquiries.get(key);
+ if(entry&&entry.count>=5)fail(429,'Batas pengiriman tercapai. Coba lagi dalam 15 menit atau hubungi WhatsApp KWP.');
+ if(!entry&&inquiries.size>=10000)fail(429,'Pengiriman sedang sibuk. Silakan coba kembali.');
+ inquiries.set(key,entry?{...entry,count:entry.count+1}:{count:1,until:now+15*60000});
+}
 async function cleanupPhotos(env,photos){
  if(!env.MEDIA)return;
  try{const used=await rows(env,'SELECT foto FROM layanan UNION ALL SELECT foto FROM proyek');const paths=new Set(used.flatMap(row=>JSON.parse(row.foto||'[]').map(f=>f.path)));
   for(const photo of photos){if(/^\/api\/media\/[a-f0-9-]+\.(webp|png|jpg)$/.test(photo.path)&&!paths.has(photo.path))await env.MEDIA.delete(photo.path.split('/').pop());}
  }catch{/* Keep unreferenced media if cleanup fails rather than failing a saved record. */}
+}
+async function projectPage(request,env,url){
+ const response=await env.ASSETS.fetch(request);
+ if(!response.ok||!env.DB)return response;
+ const requested=url.searchParams.get('id');
+ // Old text aliases still resolve in the client. New links use the persisted numeric ID.
+ if(url.searchParams.has('layanan')||(requested&&!/^\d+$/.test(requested)))return response;
+ const record=await one(env,'SELECT p.id,p.nama,p.deskripsi,json_extract(p.foto,\'$[0].path\') AS cover FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1'+(requested?' AND p.id=?':' ORDER BY p.id DESC LIMIT 1'),...(requested?[id(requested)]:[]));
+ let source=await response.text();const headers=new Headers(response.headers);headers.set('Cache-Control','no-cache');for(const name of ['content-length','etag','last-modified','content-encoding'])headers.delete(name);
+ if(!record){headers.set('X-Robots-Tag','noindex,follow');return new Response(source,{status:404,headers});}
+ const title=htmlEscape(record.nama+' | PT. Karya Wijaya Perkasa'),description=htmlEscape((record.deskripsi||'Dokumentasi pekerjaan PT. Karya Wijaya Perkasa.').slice(0,180)),canonical='https://karyawijayaperkasa.pages.dev/detail-proyek?id='+record.id;
+ source=source.replace(/<title>[^<]*<\/title>/,()=>'<title>'+title+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+description+'">').replace(/<link rel="canonical" href="[^"]*">/,()=>'<link rel="canonical" href="'+canonical+'">');
+ for(const [name,value] of [['title',title],['description',description],['url',canonical]])source=source.replace(new RegExp('<meta property="og:'+name+'" content="[^"]*">'),()=>'<meta property="og:'+name+'" content="'+value+'">');
+ if(typeof record.cover==='string'&&/^\/assets\/images\/[\w.-]+\.(webp|png|jpg|jpeg)$/.test(record.cover))source=source.replace(/<meta property="og:image" content="[^"]*">/,()=>'<meta property="og:image" content="https://karyawijayaperkasa.pages.dev'+record.cover+'">');
+ return new Response(source,{status:200,headers});
 }
 async function api(request,env,ctx,url){
  const path=url.pathname.replace(/\/$/,'');const method=request.method;
@@ -127,11 +154,38 @@ async function api(request,env,ctx,url){
  if(path==='/api/public/content'&&method==='GET'){
   const content=await getContent(env,true);const count=await one(env,'SELECT (SELECT COUNT(*) FROM layanan)+(SELECT COUNT(*) FROM users) AS count');return json({...content,configured:count.count>0});
  }
+ if(path==='/api/public/penawaran'&&method==='POST'){
+  const input=await body(request,16000);
+  if(!input||typeof input!=='object'||Array.isArray(input))fail(400,'Format formulir tidak valid.');
+  if(input.website)fail(400,'Formulir tidak dapat dikirim.');
+  const nama=text(input.nama,'Nama',120,true),perusahaan=text(input.perusahaan,'Perusahaan',240),lokasi=text(input.lokasi_proyek,'Lokasi proyek',240),kebutuhan=text(input.deskripsi_kebutuhan,'Deskripsi kebutuhan',6000,true),serviceId=id(input.layanan_id);
+  let phone=text(input.whatsapp,'WhatsApp',30,true);
+  if(!/^\+?[\d\s().-]+$/.test(phone))fail(400,'Nomor WhatsApp tidak valid.');
+  phone=phone.replace(/\D/g,'');if(phone.startsWith('0'))phone='62'+phone.slice(1);
+  if(!/^\d{10,15}$/.test(phone))fail(400,'Gunakan nomor WhatsApp 10 sampai 15 digit.');
+  if(!await one(env,'SELECT id FROM layanan WHERE id=? AND aktif=1',serviceId))fail(400,'Kategori layanan tidak tersedia. Muat ulang pilihan layanan.');
+  inquiryThrottle(request);
+  const result=await db(env).prepare("INSERT INTO permintaan_penawaran(nama,perusahaan,whatsapp,layanan_id,lokasi_proyek,deskripsi_kebutuhan) VALUES (?,?,?,?,?,?)").bind(nama,perusahaan,phone,serviceId,lokasi,kebutuhan).run();
+  return json({ok:true,id:String(result.meta.last_row_id)},201);
+ }
  if(path.startsWith('/api/media/')&&method==='GET'){
   if(!env.MEDIA)fail(404,'Foto tidak ditemukan.');const key=path.split('/').pop();if(!/^[a-f0-9-]+\.(webp|png|jpg)$/.test(key))fail(404,'Foto tidak ditemukan.');const object=await env.MEDIA.get(key);if(!object)fail(404,'Foto tidak ditemukan.');return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable','X-Content-Type-Options':'nosniff'}});
  }
  const user=await requireUser(request,env);
- if(path==='/api/admin/data'&&method==='GET')return json({...await getContent(env),user:{id:String(user.id),nama:user.nama,email:user.email},media:env.MEDIA?'r2':'d1'});
+ if(path==='/api/admin/data'&&method==='GET')return json({...await getContent(env),penawaran:await inquiryList(env),user:{id:String(user.id),nama:user.nama,email:user.email},media:env.MEDIA?'r2':'d1'});
+ const inquiry=path.match(/^\/api\/admin\/penawaran\/(\d+)$/);
+ if(inquiry){
+  const recordId=id(inquiry[1]),previous=await one(env,'SELECT id FROM permintaan_penawaran WHERE id=?',recordId);
+  if(!previous)fail(404,'Permintaan penawaran tidak ditemukan.');
+  if(method==='PUT'){
+   const input=await body(request,1000);
+   if(!['baru','diproses','selesai'].includes(input?.status))fail(400,'Pilih status baru, diproses, atau selesai.');
+   await db(env).prepare('UPDATE permintaan_penawaran SET status=? WHERE id=?').bind(input.status,recordId).run();
+   const row=await one(env,'SELECT p.*,l.nama AS layanan_nama FROM permintaan_penawaran p JOIN layanan l ON l.id=p.layanan_id WHERE p.id=?',recordId);return json({record:parseInquiry(row)});
+  }
+  if(method==='DELETE'){await db(env).prepare('DELETE FROM permintaan_penawaran WHERE id=?').bind(recordId).run();return json({ok:true});}
+  fail(405,'Metode tidak didukung.');
+ }
  if(path==='/api/admin/upload'&&method==='POST'){
   const bytes=await readBytes(request,8*1024*1024);const type=imageType(bytes);if(!type||request.headers.get('Content-Type')!==type)fail(415,'Pilih gambar JPG, PNG, atau WebP yang valid.');
   if(env.MEDIA){const extension=type==='image/jpeg'?'jpg':type.split('/')[1];const key=`${crypto.randomUUID()}.${extension}`;await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:type}});return json({path:`/api/media/${key}`},201);}
@@ -156,6 +210,7 @@ async function api(request,env,ctx,url){
  if(method==='DELETE'&&recordId){
   const previous=await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId);if(!previous)fail(404,'Data tidak ditemukan.');
   if(kind==='layanan'&&await one(env,'SELECT id FROM proyek WHERE layanan_id=? LIMIT 1',recordId))fail(409,'Layanan masih memiliki proyek. Pindahkan atau hapus proyek terkait, atau nonaktifkan layanan.');
+  if(kind==='layanan'&&await one(env,'SELECT id FROM permintaan_penawaran WHERE layanan_id=? LIMIT 1',recordId))fail(409,'Layanan memiliki permintaan penawaran. Nonaktifkan layanan untuk menyimpan riwayatnya.');
   try{await db(env).prepare(`DELETE FROM ${kind} WHERE id=?`).bind(recordId).run();}catch(e){if(String(e).includes('FOREIGN KEY'))fail(409,'Layanan masih memiliki proyek.');throw e;}
   ctx.waitUntil(cleanupPhotos(env,JSON.parse(previous.foto||'[]')));return json({ok:true});
  }
@@ -166,6 +221,12 @@ export default {
   const url=new URL(request.url);
   try{
    if(url.pathname.startsWith('/api/'))return await api(request,env,ctx,url);
+   if(url.pathname==='/sitemap.xml'){
+    const projects=await rows(env,'SELECT p.id FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1 ORDER BY p.id');
+    const base='https://karyawijayaperkasa.pages.dev',paths=['/','/layanan',...projects.map(p=>'/detail-proyek?id='+p.id)];
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(path=>'<url><loc>'+base+path+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public,max-age=300'}});
+   }
+   if(request.method==='GET'&&/^\/detail-proyek(?:\.html)?\/?$/.test(url.pathname))return await projectPage(request,env,url);
    if(/^\/(database|tests|quality-check)\//.test(url.pathname)||url.pathname.endsWith('.sql')||url.pathname.endsWith('.py')||url.pathname.endsWith('.bat'))return new Response('Not found',{status:404});
    const admin=url.pathname==='/admin'||url.pathname.startsWith('/admin/');
    if(admin&&!/^\/admin\/(?:login(?:\.html)?\/?$|setup(?:\.html)?\/?$|assets\/)/.test(url.pathname)){

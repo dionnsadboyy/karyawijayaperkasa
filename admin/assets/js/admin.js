@@ -76,12 +76,40 @@
  backdrop.addEventListener('click',closeMenu);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
  if(page==='dashboard'){
   const services=sortedServices(),projects=S.list('proyek');
+  $('#stat-inquiries').textContent=String(S.list('penawaran').filter(row=>row.status==='baru').length);
   $('#stat-services').textContent=String(services.length);$('#stat-projects').textContent=String(projects.length);
   $('#stat-active-services').textContent=`${services.filter(s=>s.aktif).length} aktif`;$('#stat-active-projects').textContent=`${projects.filter(p=>p.aktif).length} aktif`;
   $('#stat-empty').textContent=String(services.filter(s=>!projects.some(p=>p.layanan_id===s.id)).length);
   $('#recent-projects').innerHTML=projects.length?projects.slice(-3).reverse().map(p=>`<div class="recent-row">${thumb(p)}<div><h3>${esc(p.nama)}</h3><p>${esc(services.find(s=>s.id===p.layanan_id)?.nama||'Layanan tidak ditemukan')}</p></div>${badge(p.aktif)}<button class="button secondary small" type="button" data-view="${esc(p.id)}" data-kind="proyek">Lihat</button></div>`).join(''):empty('Belum ada dokumentasi proyek','Tambahkan layanan terlebih dahulu, lalu unggah dokumentasi pekerjaan.','proyek-form.html','Tambah proyek',true);
   $('#category-summary').innerHTML=services.length?services.map(s=>`<div class="category-row"><a href="layanan-form.html?id=${encodeURIComponent(s.id)}">${esc(s.nama)}</a><span>${projects.filter(p=>p.layanan_id===s.id).length} proyek</span></div>`).join(''):empty('Belum ada kategori layanan','Layanan yang ditambahkan akan muncul dalam ringkasan ini.','layanan-form.html','Tambah layanan',true);
  }
+
+ if(page==='penawaran'){
+  const statuses={baru:'Baru',diproses:'Diproses',selesai:'Selesai'};
+  const date=value=>{const parsed=new Date(value.replace(' ','T')+'Z');return Number.isNaN(parsed.getTime())?'':new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}).format(parsed);};
+  function render(){
+   const term=$('#inquiry-search').value.trim().toLowerCase(),status=$('#inquiry-filter').value;
+   const all=S.list('penawaran'),items=all.filter(r=>(!status||r.status===status)&&[r.nama,r.perusahaan,r.whatsapp,r.layanan_nama].join(' ').toLowerCase().includes(term));
+   $('#inquiry-records').innerHTML=items.map(r=>`<tr><td><strong>${esc(r.nama)}</strong>${r.perusahaan?`<small class="inquiry-company">${esc(r.perusahaan)}</small>`:''}<small>${esc(r.whatsapp)}</small></td><td>${esc(r.layanan_nama)}</td><td>${esc(date(r.dibuat_pada))}</td><td><span class="badge inquiry-status ${r.status}">${statuses[r.status]}</span></td><td><div class="row-actions"><button class="button secondary small" type="button" data-inquiry-view="${r.id}">Detail</button><button class="icon-btn danger" type="button" data-inquiry-delete="${r.id}" aria-label="Hapus permintaan ${esc(r.nama)}">${icon('trash')}</button></div></td></tr>`).join('');
+   $('#inquiry-count').textContent=`${items.length} dari ${all.length} permintaan`;
+   $('#inquiry-empty').innerHTML=items.length?'':empty(all.length?'Tidak ada hasil':'Belum ada permintaan penawaran',all.length?'Ubah pencarian atau filter status.':'Formulir yang dikirim pengunjung akan muncul di sini.');
+  }
+  const requested=new URLSearchParams(location.search).get('status');if(statuses[requested])$('#inquiry-filter').value=requested;
+  $('#inquiry-search').addEventListener('input',render);$('#inquiry-filter').addEventListener('change',render);
+  $('#refresh-inquiries').addEventListener('click',async e=>{e.currentTarget.disabled=true;try{await S.refresh();render();toast('Daftar permintaan diperbarui.');}catch(error){toast(error.message,true);}finally{$('#refresh-inquiries').disabled=false;}});
+  document.addEventListener('click',e=>{
+   const view=e.target.closest('[data-inquiry-view]'),del=e.target.closest('[data-inquiry-delete]');if(!view&&!del)return;
+   const id=view?.dataset.inquiryView||del.dataset.inquiryDelete,row=S.get('penawaran',id);if(!row)return;
+   if(del){
+    openModal('Hapus permintaan penawaran',`<p>Hapus permintaan <strong>${esc(row.nama)}</strong>? Data ini tidak dapat dikembalikan.</p>`,`<button type="button" class="button secondary" data-close-modal>Batal</button><button type="button" class="button danger" id="delete-inquiry">Hapus permintaan</button>`);
+    $('#delete-inquiry').addEventListener('click',async e=>{e.currentTarget.disabled=true;try{await S.remove('penawaran',id);$('#modal').close();render();toast('Permintaan dihapus.');}catch(error){toast(error.message,true);$('#delete-inquiry').disabled=false;}});return;
+   }
+   const fields=[['Referensi','#'+row.id],['Nama',row.nama],['Perusahaan',row.perusahaan],['WhatsApp',row.whatsapp],['Layanan',row.layanan_nama],['Lokasi proyek',row.lokasi_proyek],['Kebutuhan',row.deskripsi_kebutuhan],['Diterima (WIB)',date(row.dibuat_pada)]];
+   openModal('Detail permintaan penawaran','<dl class="modal-details inquiry-details">'+fields.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v||'Tidak diisi')}</dd></div>`).join('')+`</dl><label class="inquiry-status-label" for="inquiry-status">Status tindak lanjut</label><select id="inquiry-status">${Object.entries(statuses).map(([key,label])=>`<option value="${key}" ${key===row.status?'selected':''}>${label}</option>`).join('')}</select><p class="field-help" id="inquiry-save-error" role="alert"></p>`,`<button type="button" class="button secondary" data-close-modal>Tutup</button><a class="button secondary" href="https://wa.me/${encodeURIComponent(row.whatsapp)}" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a><button type="button" class="button" id="save-inquiry">Simpan status</button>`);
+   $('#save-inquiry').addEventListener('click',async e=>{e.currentTarget.disabled=true;try{await S.setInquiryStatus(id,$('#inquiry-status').value);$('#modal').close();render();toast('Status permintaan diperbarui.');}catch(error){$('#inquiry-save-error').textContent=error.message;$('#save-inquiry').disabled=false;}});
+  });render();
+ }
+
  function showRecord(kind,id){
   const row=S.get(kind,id);if(!row){toast('Data tidak ditemukan.',true);return;}
   const fields=kind==='layanan'?[['Nama kategori',row.nama],['Judul utama',row.judul],['Deskripsi',row.deskripsi],['Urutan',row.urutan],['Status perizinan',row.status_legal==='legal'?'Legal':'Menunggu izin'],['Status',row.aktif?'Aktif':'Nonaktif']]:[['Nama proyek',row.nama],['Kategori layanan',S.get('layanan',row.layanan_id)?.nama],['Deskripsi',row.deskripsi],['Lokasi',row.lokasi],['Nama klien',row.klien],['Periode',row.periode],['Peran KWP',row.peran_kwp],['Status',row.aktif?'Aktif':'Nonaktif']];

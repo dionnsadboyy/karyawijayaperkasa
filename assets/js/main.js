@@ -80,11 +80,6 @@
     const showPanel = () => panels.forEach(panel => { panel.hidden = panel !== target; });
     if (window.KWP_MOTION && options.updateURL) window.KWP_MOTION.switchService(target, showPanel);
     else showPanel();
-    const service = data.services.find(item => item.id === id);
-    const projectLink = document.querySelector('[data-nav="proyek"]');
-    if (projectLink && service) {
-      projectLink.href = service.project ? `detail-proyek.html?id=${encodeURIComponent(service.project)}` : `detail-proyek.html?layanan=${encodeURIComponent(service.id)}`;
-    }
     if (options.updateURL) {
       const url = new URL(location.href);
       url.searchParams.set('kategori', id);
@@ -150,7 +145,7 @@
   });
 
   if (document.body.dataset.page === 'home' && 'IntersectionObserver' in window) {
-    const map = {beranda:'beranda',profil:'profil',nilai:'profil',ekosistem:'layanan',layanan:'layanan',kemitraan:'kemitraan',tahapan:'tahapan',kontak:null};
+    const map = {beranda:'beranda',profil:'profil',nilai:'profil',ekosistem:'layanan',layanan:'layanan',proyek:'proyek',kemitraan:'kemitraan',tahapan:'tahapan',kontak:null};
     const observer = new IntersectionObserver(entries => {
       const visible = entries.filter(entry => entry.isIntersecting).sort((a,b) => b.intersectionRatio - a.intersectionRatio)[0];
       if (!visible) return;

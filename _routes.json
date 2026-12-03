@@ -1,5 +1,18 @@
 {
   "version": 1,
-  "include": ["/api/*", "/admin", "/admin/*", "/database/*", "/tests/*", "/quality-check/*"],
-  "exclude": ["/admin/assets/*"]
+  "include": [
+    "/api/*",
+    "/admin",
+    "/admin/*",
+    "/database/*",
+    "/tests/*",
+    "/quality-check/*",
+    "/sitemap.xml",
+    "/detail-proyek",
+    "/detail-proyek.html",
+    "/detail-proyek/"
+  ],
+  "exclude": [
+    "/admin/assets/*"
+  ]
 }

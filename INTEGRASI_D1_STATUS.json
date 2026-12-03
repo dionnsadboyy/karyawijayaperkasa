@@ -1,16 +1,22 @@
 {
-  "status": "p0-prepared-not-deployed",
+  "status": "p1-source-tested-awaiting-user-deploy",
   "repository": "dionnsadboyy/karyawijayaperkasa",
-  "base_commit": "37b95144130c74dc963452b275fbf138c77e37ce",
+  "base_commit": "436d2b05a65ca886260809a86c11cceb4b61d8d8",
   "database": {
     "name": "kwp-db",
     "id": "c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23",
     "created_verified": true,
     "schema_execution_verified": true,
     "binding_verified": true,
-    "confirmation_source": "User confirmed initial schema execution and binding in conversation; P0 migration is not yet applied to live D1."
+    "confirmation_source": "User screenshots confirm initial schema, P0 status column with five waiting services, and creation of permintaan_penawaran.",
+    "tables": [
+      "users",
+      "layanan",
+      "proyek",
+      "permintaan_penawaran"
+    ]
   },
-  "initial_content": "Import five approved services and two documentation projects with original photo bytes before first account setup.",
+  "initial_content": "Existing services/projects and photo import retained. No setup or reimport required for the current database.",
   "code": {
     "authentication": true,
     "admin_crud": true,
@@ -20,22 +26,23 @@
     "initial_content_import": true
   },
   "validation": {
-    "backend_tests_passed": 24,
-    "frontend_integration_tests_passed": 15,
+    "backend_tests_passed": 32,
+    "frontend_integration_tests_passed": 25,
+    "real_asset_import_tests_passed": 8,
+    "migration_tests_passed": 3,
+    "total_tests_passed": 68,
     "failed": 0,
     "database_engine": "real local SQLite via Node sqlite",
-    "interface_engine": "isolated happy-dom; not a live browser",
-    "real_asset_import_tests_passed": 8,
-    "total_tests_passed": 49,
-    "migration_tests_passed": 2
+    "interface_engine": "isolated happy-dom; not a live browser"
   },
   "pending": [
-    "User runs database/migrations/001_p0_status_legal.sql once on the existing live D1 database",
-    "Apply project source, commit and push through the existing GitHub owner account",
-    "Verify Cloudflare deployment and live admin/public status changes"
+    "Copy complete P1 source into existing repository, commit and push main",
+    "Verify Cloudflare deployment, submit one request and confirm admin inbox",
+    "Visually check desktop/mobile in the deployed browser",
+    "Supply verified legal/team/project outcome content when available"
   ],
   "blockers": [
-    "No production D1 migration or GitHub push is performed by the downloadable project package."
+    "No authorized working GitHub write session or available visual preview route in this environment."
   ],
   "photo_import": {
     "verified_against_zip": true,
@@ -58,7 +65,17 @@
     "whatsapp": "083865639264",
     "public_domain": "https://karyawijayaperkasa.pages.dev/",
     "planned_domain": "karyawijayaperkasa.com",
-    "live_migration_verified": false,
-    "live_deployment_verified": false
+    "live_migration_verified": true,
+    "live_deployment_verified": false,
+    "live_migration_evidence": "User supplied SELECT id,nama,status_legal showing five waiting services."
+  },
+  "p1": {
+    "inquiry_table_already_created_by_user": true,
+    "public_form": true,
+    "admin_inbox": true,
+    "project_gallery": true,
+    "new_tables": 1,
+    "additional_existing_table_columns": 0,
+    "production_deployment_verified": false
   }
 }

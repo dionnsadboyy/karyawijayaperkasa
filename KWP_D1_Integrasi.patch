@@ -1,0 +1,1142 @@
+diff --git a/.gitignore b/.gitignore
+index a241e56..6c71a36 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -7,3 +7,11 @@ id_rsa
+ Thumbs.db
+ .vscode/
+ .idea/
++
++# Local credentials and test dependencies
++.dev.vars
++.dev.vars.*
++.env
++.env.*
++node_modules/
++__pycache__/
+diff --git a/INTEGRASI_D1_STATUS.json b/INTEGRASI_D1_STATUS.json
+new file mode 100644
+index 0000000..89fb884
+--- /dev/null
++++ b/INTEGRASI_D1_STATUS.json
+@@ -0,0 +1,51 @@
++{
++  "status": "prepared-not-deployed",
++  "repository": "dionnsadboyy/karyawijayaperkasa",
++  "base_commit": "37b95144130c74dc963452b275fbf138c77e37ce",
++  "database": {
++    "name": "kwp-db",
++    "id": "c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23",
++    "created_verified": true,
++    "schema_execution_verified": false,
++    "binding_verified": false
++  },
++  "initial_content": "Import five approved services and two documentation projects with original photo bytes before first account setup.",
++  "code": {
++    "authentication": true,
++    "admin_crud": true,
++    "public_content_integration": true,
++    "photo_storage": "D1 inline by default, R2 adapter optional",
++    "secret_values_committed": false,
++    "initial_content_import": true
++  },
++  "validation": {
++    "backend_tests_passed": 22,
++    "frontend_integration_tests_passed": 12,
++    "failed": 0,
++    "database_engine": "real local SQLite via Node sqlite",
++    "interface_engine": "isolated happy-dom; not a live browser",
++    "real_asset_import_tests_passed": 7,
++    "total_tests_passed": 41
++  },
++  "pending": [
++    "Reconnect browser extension",
++    "Verify/apply schema in live D1",
++    "Set DB binding on existing Pages project",
++    "Create SESSION_SECRET and SETUP_TOKEN in Cloudflare secret settings",
++    "Commit and push tested integration to the correct GitHub account",
++    "Verify deployment and live API",
++    "User creates first admin account privately"
++  ],
++  "blockers": [
++    "Browser extension disconnected after console action timed out; table execution is not confirmed.",
++    "Connected GitHub account is read-only for this repository; CLI push has no GitHub credentials. Browser connection is required to use the already signed-in repository owner."
++  ],
++  "photo_import": {
++    "verified_against_zip": true,
++    "photo_references": 17,
++    "unique_photos": 15,
++    "byte_identical": true,
++    "live_import_verified": false,
++    "inline_photos_per_record_limit_bytes": 1800000
++  }
++}
+\ No newline at end of file
+diff --git a/_routes.json b/_routes.json
+new file mode 100644
+index 0000000..1511d22
+--- /dev/null
++++ b/_routes.json
+@@ -0,0 +1,5 @@
++{
++  "version": 1,
++  "include": ["/api/*", "/admin", "/admin/*", "/database/*", "/tests/*", "/quality-check/*"],
++  "exclude": ["/admin/assets/*"]
++}
+diff --git a/_worker.js b/_worker.js
+new file mode 100644
+index 0000000..8d613de
+--- /dev/null
++++ b/_worker.js
+@@ -0,0 +1,174 @@
++/* KWP Pages: authenticated admin, three-table D1 CMS, optional R2 media.
++   Secrets belong to Cloudflare environment settings, never this repository. */
++const COOKIE='__Host-kwp_session';
++const SESSION_SECONDS=8*60*60;
++const MAX_JSON=1900000;
++const INLINE_PHOTO_LIMIT=1800000;
++const encoder=new TextEncoder();
++const attempts=new Map();
++class HttpError extends Error { constructor(status,message){super(message);this.status=status;} }
++function json(value,status=200,headers={}){return Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});}
++function fail(status,message){throw new HttpError(status,message);}
++const b64=bytes=>btoa(String.fromCharCode(...bytes));
++const unb64=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
++const url64=bytes=>b64(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
++const from64=value=>unb64(value.replaceAll('-','+').replaceAll('_','/')+'='.repeat((4-value.length%4)%4));
++const equal=(a,b)=>{if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];return diff===0;};
++function db(env){if(!env.DB)fail(503,'Database belum terhubung ke website.');return env.DB;}
++async function rows(env,sql,...args){return (await db(env).prepare(sql).bind(...args).all()).results;}
++async function one(env,sql,...args){return db(env).prepare(sql).bind(...args).first();}
++function id(value){const n=Number(value);if(!Number.isSafeInteger(n)||n<1)fail(400,'ID data tidak valid.');return n;}
++function text(value,label,max=240,required=false){if(typeof value!=='string')value='';value=value.trim();if((required&&!value)||value.length>max)fail(400,`${label} ${!value?'wajib diisi.':`maksimal ${max} karakter.`}`);return value;}
++async function readBytes(request,max){
++ if(Number(request.headers.get('content-length')||0)>max)fail(413,'Ukuran data terlalu besar.');
++ if(!request.body)return new Uint8Array();const reader=request.body.getReader();let size=0;const chunks=[];
++ while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>max){await reader.cancel();fail(413,'Ukuran data terlalu besar.');}chunks.push(next.value);}
++ const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
++}
++async function body(request,max=MAX_JSON){if(!(request.headers.get('content-type')||'').startsWith('application/json'))fail(415,'Gunakan format JSON.');try{return JSON.parse(new TextDecoder().decode(await readBytes(request,max)));}catch(e){if(e instanceof HttpError)throw e;fail(400,'Format data tidak valid.');}}
++function sameOrigin(request){const origin=request.headers.get('Origin');if(origin!==new URL(request.url).origin)fail(403,'Permintaan harus berasal dari website ini.');const site=request.headers.get('Sec-Fetch-Site');if(site&&site!=='same-origin'&&site!=='none')fail(403,'Permintaan lintas website ditolak.');}
++function authConfig(env){if(typeof env.SESSION_SECRET!=='string'||env.SESSION_SECRET.length<32)fail(503,'Konfigurasi login belum selesai.');}
++async function digest(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value)));}
++async function hmac(secret,value){const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',key,encoder.encode(value)));}
++async function hashPassword(password,salt=crypto.getRandomValues(new Uint8Array(16)),iterations=100000){const key=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveBits']);const value=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations,hash:'SHA-256'},key,256);return `pbkdf2-sha256$${iterations}$${b64(salt)}$${b64(new Uint8Array(value))}`;}
++async function verifyPassword(password,encoded){try{const [scheme,it,salt,hash]=encoded.split('$');if(scheme!=='pbkdf2-sha256'||Number(it)!==100000)return false;const actual=await hashPassword(password,unb64(salt),Number(it));return equal(encoder.encode(actual.split('$')[3]),encoder.encode(hash));}catch{return false;}}
++async function sessionCookie(env,user){authConfig(env);const now=Math.floor(Date.now()/1000);const payload=url64(encoder.encode(JSON.stringify({sub:user.id,iat:now,exp:now+SESSION_SECONDS,v:url64(await digest(user.password_hash)),nonce:crypto.randomUUID()})));const signature=url64(await hmac(env.SESSION_SECRET,payload));return `${COOKIE}=${payload}.${signature}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`;}
++const clearCookie=()=>`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
++async function currentUser(request,env){
++ if(!env.DB||!env.SESSION_SECRET)return null;
++ try{const token=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);if(!token)return null;
++  const pieces=token.split('.');if(pieces.length!==2||pieces[0].length>1000)return null;const [payload,signature]=pieces;
++  if(!equal(await hmac(env.SESSION_SECRET,payload),from64(signature)))return null;
++  const claims=JSON.parse(new TextDecoder().decode(from64(payload)));const now=Math.floor(Date.now()/1000);
++  if(!Number.isSafeInteger(claims.sub)||!Number.isInteger(claims.exp)||!Number.isInteger(claims.iat)||claims.exp<=now||claims.iat>now+30||claims.exp<=claims.iat||claims.exp-claims.iat>SESSION_SECONDS)return null;
++  const user=await one(env,'SELECT id,nama,email,password_hash FROM users WHERE id=?',claims.sub);
++  if(!user||claims.v!==url64(await digest(user.password_hash)))return null;return user;
++ }catch{return null;}
++}
++async function requireUser(request,env){const user=await currentUser(request,env);if(!user)fail(401,'Sesi berakhir. Silakan masuk kembali.');return user;}
++function throttle(request,email){
++ const now=Date.now();if(attempts.size>2000)for(const [key,item] of attempts)if(item.until<now)attempts.delete(key);
++ const key=`${request.headers.get('CF-Connecting-IP')||'local'}:${email.toLowerCase()}`;const entry=attempts.get(key);
++ if(entry&&entry.until>now){if(entry.count>=8)fail(429,'Terlalu banyak percobaan. Coba lagi dalam 15 menit.');entry.count++;}
++ else attempts.set(key,{count:1,until:now+15*60000});
++ return key;
++}
++const icons=new Set(['layers','map','ruler','building','helmet','file','shield','zap','tool','scan-line','box','drafting-compass','file-check-2','building-2','route','hammer','panels-top-left','trees','paint-roller','key-round','network','pipette','wind','clipboard-check','hard-hat','chart-no-axes-combined','shield-check']);
++function imageType(bytes){if(bytes.length>12&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';if(bytes.length>8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return 'image/png';if(bytes.length>12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')return 'image/webp';return null;}
++function validatePath(path){
++ if(typeof path!=='string')fail(400,'Alamat foto tidak valid.');
++ if(/^\/assets\/images\/[a-zA-Z0-9_.-]+\.(webp|png|jpg|jpeg)$/.test(path)||/^\/api\/media\/[a-f0-9-]+\.(webp|png|jpg)$/.test(path))return path;
++ if(path.length<INLINE_PHOTO_LIMIT&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path)){try{const bytes=unb64(path.split(',')[1]);if(imageType(bytes)===path.slice(5,path.indexOf(';')))return path;}catch{}}
++ fail(400,'Foto harus berasal dari unggahan gambar website ini.');
++}
++function cleanPhotos(value){if(!Array.isArray(value)||value.length>12)fail(400,'Maksimal 12 foto per data.');const photos=value.map(p=>({path:validatePath(p.path),caption:text(p.caption||'','Keterangan foto'),nama:text(p.nama||'','Nama file')}));if(encoder.encode(JSON.stringify(photos)).length>INLINE_PHOTO_LIMIT)fail(413,'Gabungan foto terlalu besar. Kurangi foto atau perkecil ukuran gambar.');return photos;}
++function cleanRecord(kind,data){
++ const result={nama:text(data.nama,'Nama',240,true),deskripsi:text(data.deskripsi,'Deskripsi',6000),foto:cleanPhotos(data.foto||[]),aktif:data.aktif===true||data.aktif===1?1:0};
++ if(kind==='layanan'){
++  result.judul=text(data.judul,'Judul utama',240,true);result.urutan=Number(data.urutan);if(!Number.isInteger(result.urutan)||result.urutan<1||result.urutan>999)fail(400,'Urutan kategori harus 1 sampai 999.');
++  if(!Array.isArray(data.rincian)||data.rincian.length>40)fail(400,'Maksimal 40 rincian layanan.');
++  result.rincian=data.rincian.map(r=>({icon:icons.has(r.icon)?r.icon:'layers',judul:text(r.judul,'Judul rincian',240,true),deskripsi:text(r.deskripsi,'Penjelasan rincian',3000)}));
++ }else{result.layanan_id=id(data.layanan_id);for(const key of ['lokasi','klien','periode'])result[key]=text(data[key],key,240);result.peran_kwp=text(data.peran_kwp,'Peran KWP',6000);}
++ if(encoder.encode(JSON.stringify(result)).length>MAX_JSON)fail(413,'Ukuran keseluruhan data terlalu besar. Kurangi foto atau rincian.');
++ return result;
++}
++function parseRow(row){const result={...row,id:String(row.id),aktif:Boolean(row.aktif),foto:JSON.parse(row.foto||'[]')};if('rincian'in row)result.rincian=JSON.parse(row.rincian||'[]');if('layanan_id'in row)result.layanan_id=String(row.layanan_id);return result;}
++async function getContent(env,publicOnly=false){
++ const services=await rows(env,`SELECT * FROM layanan${publicOnly?' WHERE aktif=1':''} ORDER BY urutan,id`);
++ const projects=await rows(env,publicOnly?'SELECT p.* FROM proyek p JOIN layanan l ON l.id=p.layanan_id WHERE p.aktif=1 AND l.aktif=1 ORDER BY p.id DESC':'SELECT * FROM proyek ORDER BY id');
++ return {layanan:services.map(parseRow),proyek:projects.map(parseRow)};
++}
++async function cleanupPhotos(env,photos){
++ if(!env.MEDIA)return;
++ try{const used=await rows(env,'SELECT foto FROM layanan UNION ALL SELECT foto FROM proyek');const paths=new Set(used.flatMap(row=>JSON.parse(row.foto||'[]').map(f=>f.path)));
++  for(const photo of photos){if(/^\/api\/media\/[a-f0-9-]+\.(webp|png|jpg)$/.test(photo.path)&&!paths.has(photo.path))await env.MEDIA.delete(photo.path.split('/').pop());}
++ }catch{/* Keep unreferenced media if cleanup fails rather than failing a saved record. */}
++}
++async function api(request,env,ctx,url){
++ const path=url.pathname.replace(/\/$/,'');const method=request.method;
++ if(!['GET','HEAD'].includes(method))sameOrigin(request);
++ if(path==='/api/status'&&method==='GET'){
++  const count=await one(env,'SELECT COUNT(*) AS count FROM users');return json({database:true,initialized:count.count>0,setupEnabled:count.count===0&&Boolean(env.SETUP_TOKEN)&&Boolean(env.SESSION_SECRET),media:env.MEDIA?'r2':'d1',inlinePhotoLimit:INLINE_PHOTO_LIMIT});
++ }
++ if(path==='/api/bootstrap/import'&&method==='POST'){
++  authConfig(env);const payload=await body(request);
++  if(!env.SETUP_TOKEN||!equal(await digest(String(payload.setupKey||'')),await digest(env.SETUP_TOKEN)))fail(403,'Kode penyiapan tidak valid.');
++  const existingUsers=await one(env,'SELECT COUNT(*) AS count FROM users');if(existingUsers.count)fail(409,'Impor penyiapan sudah ditutup setelah akun admin dibuat.');
++  const kind=payload.kind;if(!['layanan','proyek'].includes(kind))fail(400,'Jenis data tidak dikenal.');
++  if(!payload.record||typeof payload.record!=='object')fail(400,'Data impor tidak valid.');const recordId=id(payload.record.id),data=cleanRecord(kind,payload.record);
++  if(kind==='proyek'&&!await one(env,'SELECT id FROM layanan WHERE id=?',data.layanan_id))fail(400,'Impor layanan terkait terlebih dahulu.');
++  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
++  const values=fields.map(key=>['rincian','foto'].includes(key)?JSON.stringify(data[key]):data[key]);
++  const result=await db(env).prepare(`INSERT INTO ${kind} (id,${fields.join(',')}) VALUES (?,${fields.map(()=>'?').join(',')}) ON CONFLICT(id) DO NOTHING`).bind(recordId,...values).run();
++  const stored=await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId);
++  if(JSON.stringify(cleanRecord(kind,parseRow(stored)))!==JSON.stringify(data))fail(409,'ID impor sudah berisi data berbeda. Data yang ada tidak ditimpa.');
++  return json({id:String(recordId),kind,imported:result.meta.changes===1},result.meta.changes===1?201:200);
++ }
++ if(path==='/api/auth/setup'&&method==='POST'){
++  authConfig(env);const data=await body(request,16000);
++  if(!env.SETUP_TOKEN||!equal(await digest(String(data.setupKey||'')),await digest(env.SETUP_TOKEN)))fail(403,'Kode penyiapan tidak valid.');
++  const existing=await one(env,'SELECT COUNT(*) AS count FROM users');if(existing.count)fail(409,'Akun admin sudah dibuat. Silakan masuk.');
++  const nama=text(data.nama,'Nama admin',120,true),email=text(data.email,'Email',254,true).toLowerCase(),password=String(data.password||'');
++  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail(400,'Format email tidak valid.');if(password.length<14||password.length>128)fail(400,'Gunakan kata sandi 14 sampai 128 karakter.');
++  const passwordHash=await hashPassword(password);const result=await db(env).prepare('INSERT INTO users(nama,email,password_hash) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM users)').bind(nama,email,passwordHash).run();
++  if(result.meta.changes!==1)fail(409,'Akun admin sudah dibuat. Silakan masuk.');const user=await one(env,'SELECT * FROM users WHERE email=?',email);
++  return json({ok:true,user:{id:String(user.id),nama:user.nama,email:user.email}},201,{'Set-Cookie':await sessionCookie(env,user)});
++ }
++ if(path==='/api/auth/login'&&method==='POST'){
++  authConfig(env);const data=await body(request,16000),email=text(data.email,'Email',254,true).toLowerCase(),password=String(data.password||'');if(password.length>128)fail(400,'Kata sandi terlalu panjang.');const key=throttle(request,email);
++  const user=await one(env,'SELECT id,nama,email,password_hash FROM users WHERE email=?',email);
++  const valid=await verifyPassword(password,user?.password_hash||'pbkdf2-sha256$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
++  if(!user||!valid)fail(401,'Email atau kata sandi tidak sesuai.');attempts.delete(key);
++  return json({ok:true,user:{id:String(user.id),nama:user.nama,email:user.email}},200,{'Set-Cookie':await sessionCookie(env,user)});
++ }
++ if(path==='/api/auth/logout'&&method==='POST')return json({ok:true},200,{'Set-Cookie':clearCookie()});
++ if(path==='/api/public/content'&&method==='GET'){
++  const content=await getContent(env,true);const count=await one(env,'SELECT (SELECT COUNT(*) FROM layanan)+(SELECT COUNT(*) FROM users) AS count');return json({...content,configured:count.count>0});
++ }
++ if(path.startsWith('/api/media/')&&method==='GET'){
++  if(!env.MEDIA)fail(404,'Foto tidak ditemukan.');const key=path.split('/').pop();if(!/^[a-f0-9-]+\.(webp|png|jpg)$/.test(key))fail(404,'Foto tidak ditemukan.');const object=await env.MEDIA.get(key);if(!object)fail(404,'Foto tidak ditemukan.');return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'public,max-age=31536000,immutable','X-Content-Type-Options':'nosniff'}});
++ }
++ const user=await requireUser(request,env);
++ if(path==='/api/admin/data'&&method==='GET')return json({...await getContent(env),user:{id:String(user.id),nama:user.nama,email:user.email},media:env.MEDIA?'r2':'d1'});
++ if(path==='/api/admin/upload'&&method==='POST'){
++  const bytes=await readBytes(request,8*1024*1024);const type=imageType(bytes);if(!type||request.headers.get('Content-Type')!==type)fail(415,'Pilih gambar JPG, PNG, atau WebP yang valid.');
++  if(env.MEDIA){const extension=type==='image/jpeg'?'jpg':type.split('/')[1];const key=`${crypto.randomUUID()}.${extension}`;await env.MEDIA.put(key,bytes,{httpMetadata:{contentType:type}});return json({path:`/api/media/${key}`},201);}
++  if(bytes.length>Math.floor(INLINE_PHOTO_LIMIT*.72))fail(413,'Foto terlalu besar. Perkecil gambar sebelum disimpan.');
++  let value='';for(let i=0;i<bytes.length;i+=8192)value+=String.fromCharCode(...bytes.slice(i,i+8192));return json({path:`data:${type};base64,${btoa(value)}`},201);
++ }
++ const match=path.match(/^\/api\/admin\/(layanan|proyek)(?:\/(\d+))?$/);if(!match)fail(404,'Halaman API tidak ditemukan.');
++ const kind=match[1],recordId=match[2]?id(match[2]):null;
++ if(method==='POST'&&!recordId||method==='PUT'&&recordId){
++  const data=cleanRecord(kind,await body(request));
++  if(kind==='proyek'&&!await one(env,'SELECT id FROM layanan WHERE id=?',data.layanan_id))fail(400,'Kategori layanan tidak ditemukan.');
++  const previous=recordId?await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId):null;if(recordId&&!previous)fail(404,'Data tidak ditemukan.');
++  const fields=kind==='layanan'?['nama','judul','deskripsi','rincian','foto','urutan','aktif']:['layanan_id','nama','deskripsi','lokasi','klien','periode','peran_kwp','foto','aktif'];
++  const values=fields.map(key=>['rincian','foto'].includes(key)?JSON.stringify(data[key]):data[key]);
++  let result;
++  if(recordId)result=await db(env).prepare(`UPDATE ${kind} SET ${fields.map(key=>`${key}=?`).join(',')} WHERE id=?`).bind(...values,recordId).run();
++  else result=await db(env).prepare(`INSERT INTO ${kind} (${fields.join(',')}) VALUES (${fields.map(()=>'?').join(',')})`).bind(...values).run();
++  const row=await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId||result.meta.last_row_id);if(previous)ctx.waitUntil(cleanupPhotos(env,JSON.parse(previous.foto||'[]')));return json({record:parseRow(row)},recordId?200:201);
++ }
++ if(method==='DELETE'&&recordId){
++  const previous=await one(env,`SELECT * FROM ${kind} WHERE id=?`,recordId);if(!previous)fail(404,'Data tidak ditemukan.');
++  if(kind==='layanan'&&await one(env,'SELECT id FROM proyek WHERE layanan_id=? LIMIT 1',recordId))fail(409,'Layanan masih memiliki proyek. Pindahkan atau hapus proyek terkait, atau nonaktifkan layanan.');
++  try{await db(env).prepare(`DELETE FROM ${kind} WHERE id=?`).bind(recordId).run();}catch(e){if(String(e).includes('FOREIGN KEY'))fail(409,'Layanan masih memiliki proyek.');throw e;}
++  ctx.waitUntil(cleanupPhotos(env,JSON.parse(previous.foto||'[]')));return json({ok:true});
++ }
++ fail(405,'Metode tidak didukung.');
++}
++export default {
++ async fetch(request,env,ctx){
++  const url=new URL(request.url);
++  try{
++   if(url.pathname.startsWith('/api/'))return await api(request,env,ctx,url);
++   if(/^\/(database|tests|quality-check)\//.test(url.pathname)||url.pathname.endsWith('.sql')||url.pathname.endsWith('.py')||url.pathname.endsWith('.bat'))return new Response('Not found',{status:404});
++   const admin=url.pathname==='/admin'||url.pathname.startsWith('/admin/');
++   if(admin&&!/^\/admin\/(?:login(?:\.html)?\/?$|setup(?:\.html)?\/?$|assets\/)/.test(url.pathname)){
++    if(!await currentUser(request,env))return Response.redirect(new URL('/admin/login.html',url),303);
++   }
++   const response=await env.ASSETS.fetch(request);if(!admin)return response;
++   const result=new Response(response.body,response);result.headers.set('Cache-Control','no-store');result.headers.set('X-Robots-Tag','noindex,nofollow');result.headers.set('X-Frame-Options','DENY');result.headers.set('Referrer-Policy','same-origin');result.headers.set('X-Content-Type-Options','nosniff');return result;
++  }catch(error){if(error instanceof HttpError)return json({error:error.message},error.status);return json({error:'Layanan sedang tidak tersedia. Silakan coba kembali.'},503);}
++ }
++};
+diff --git a/admin/README.txt b/admin/README.txt
+index a1e7da1..d18ef3e 100644
+--- a/admin/README.txt
++++ b/admin/README.txt
+@@ -1,65 +1,83 @@
+-ADMIN KWP - HTML / CSS / JAVASCRIPT - V1
++ADMIN KWP - INTEGRASI CLOUDFLARE D1
+ 
+-CARA MEMASANG
+-Ekstrak folder admin ke root website KWP, sejajar dengan index.html publik.
+-Seluruh aset admin ada di dalam admin/assets. Tidak perlu npm atau build.
+-Website publik yang sudah disetujui tidak diubah.
++STATUS KODE
++Login dan CRUD menggunakan API server. Data tidak memakai sessionStorage lagi.
++Website publik membaca layanan/proyek aktif dari D1.
++Konfigurasi produksi dan verifikasi deployment masih harus diselesaikan.
+ 
+-CARA MEMBUKA
+-Pilihan 1: klik BUKA_ADMIN.bat (Windows, membutuhkan Python 3).
+-Pilihan 2: buka root website di VS Code, jalankan Live Server,
+-          lalu akses /admin/login.html.
+-Pilihan 3: dari root website jalankan python -m http.server 8080,
+-          lalu buka http://localhost:8080/admin/login.html.
+-Klik ganda login.html juga bisa untuk melihat tampilan. Untuk alur data uji
+-antarhalaman yang konsisten, gunakan salah satu server lokal di atas.
++HALAMAN
++/admin/login.html       Login akun admin.
++/admin/setup.html       Pembuatan akun pertama dengan kode penyiapan privat.
++/admin/dashboard.html   Ringkasan layanan dan proyek.
++/admin/layanan.html      Kelola kategori layanan.
++/admin/proyek.html       Kelola dokumentasi proyek.
+ 
+-LOGIN PRATINJAU
+-Isi email dengan format valid, misalnya uji@example.invalid.
+-Kata sandi bebas. Ini simulasi navigasi ke dashboard, belum autentikasi.
+-Email dan kata sandi tidak disimpan dan tidak dikirim ke server.
+-Belum ada proteksi halaman admin atau akun sungguhan pada tahap ini.
++KONFIGURASI CLOUDFLARE
++1. Proyek Pages: karyawijayaperkasa, repo dionnsadboyy/karyawijayaperkasa.
++2. Database D1 kwp-db sudah dibuat, ID:
++   c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23
++3. Jalankan database/schema.sql di console D1. Skrip idempoten dan tidak
++   mengisi data contoh. Eksekusi langsung terakhir belum terverifikasi.
++4. Pages > Settings > Bindings: binding DB menuju kwp-db.
++5. Pages > Settings > Variables and Secrets: buat SESSION_SECRET dan
++   SETUP_TOKEN sebagai secret acak yang berbeda, masing-masing minimal
++   32 karakter. Jangan masukkan nilai rahasia ke GitHub atau berkas publik.
++6. Deploy commit yang memuat _worker.js dan _routes.json di output website.
++7. Buka /admin/setup.html, masukkan kode SETUP_TOKEN, lalu buat nama,
++   email, dan kata sandi admin minimal 14 karakter. Jangan memakai kata
++   sandi contoh. Halaman ini berhenti menerima akun setelah admin pertama ada.
++8. Setelah akun dibuat, hapus secret SETUP_TOKEN dan redeploy.
+ 
+-DATA AWAL
+-Layanan dan proyek dimulai kosong. Tidak ada data perusahaan palsu.
+-Tambah/edit/hapus dapat dicoba memakai sessionStorage browser.
+-Data uji bertahan saat berpindah halaman atau refresh dalam tab yang sama.
+-Data ini terpisah dari konten website publik, bukan database permanen.
+-Menutup sesi/tab mengakhiri data uji, sesuai perilaku browser.
+-Browser yang memulihkan tab lama bisa memulihkan sesi pratinjau juga.
++DATA AWAL DAN IMPOR FOTO
++Saat membuat akun pertama di /admin/setup.html, penyiapan memindahkan lima
++kategori layanan dan dua dokumentasi proyek dari assets/js/data.js.
++Foto dibaca dari aset WebP website yang sama, tanpa generate atau kompresi
++ulang, lalu disimpan sebagai data gambar pada kolom foto JSON di D1.
++Total 17 penggunaan foto, dari 15 file foto unik untuk layanan/proyek.
++Cover, profil, kemitraan, dan elemen gambar statis tetap memakai berkas
++aset website, sesuai cakupan admin layanan/proyek dan skema tiga tabel.
++Nilai metadata proyek yang masih bertuliskan Belum diisi/dikonfirmasi
++menjadi kolom kosong, bukan dikarang sebagai informasi proyek nyata.
+ 
+-HALAMAN
+-index.html          Mengarah ke login.
+-login.html          Halaman masuk dan tombol tampil/sembunyi kata sandi.
+-dashboard.html      Ringkasan jumlah layanan, proyek, dan kategori tanpa proyek.
+-layanan.html        Daftar, cari, filter, lihat, edit, dan hapus layanan.
+-layanan-form.html   Form tambah/edit, rincian berulang, ikon, foto, urutan,
+-                    status aktif, dan pratinjau panel layanan.
+-proyek.html         Daftar, cari, filter layanan/status, lihat, edit, hapus proyek.
+-proyek-form.html    Form tambah/edit, pilihan layanan, keterangan proyek,
+-                    galeri, caption, urutan foto, dan status aktif.
++Endpoint /api/bootstrap/import memerlukan kode SETUP_TOKEN yang sama,
++memeriksa asal request, dan berhenti setelah akun pertama ada. Impor bisa
++diulang jika jaringan terputus. Record dengan ID sama dan isi identik
++dilewati; ID yang isinya berbeda ditolak tanpa menimpa data.
++Tidak ada isi data akun, layanan, atau proyek yang dihapus saat impor.
++Setelah setup, layanan/proyek aktif di D1 menjadi sumber halaman publik.
++
++FOTO
++Tanpa binding MEDIA, foto teroptimasi disimpan di kolom foto JSON di D1.
++Batas gabungan foto per data 1,8 MB, di bawah batas baris D1 2 MB.
++Maksimal 12 foto per data; dua foto layanan pertama dipakai untuk latar.
++Foto proyek pertama menjadi sampul.
++Dukungan R2 opsional sudah tersedia: bila diperlukan, buat bucket dan pasang
++binding MEDIA. Tidak ada bucket R2 atau langganan berbayar yang dibuat
++sebagai bagian pengerjaan ini. Binding ini tidak menambah tabel D1.
+ 
+-PERILAKU FORM
+-Tambahkan layanan sebelum membuat proyek.
+-Layanan yang masih memiliki proyek tidak bisa dihapus.
+-Foto pertama proyek menjadi sampul. Tombol naik/turun mengatur urutannya.
+-Format foto JPG/PNG/WebP, maksimal 8 MB per file, maksimal 12 foto per record
+-untuk pratinjau. Browser mengecilkan foto menjadi maksimal sisi 1600 px.
+-Jika penyimpanan tab penuh, kurangi foto. Data sebelumnya tidak ditimpa.
+-Tombol Batal menanyakan konfirmasi bila ada perubahan yang belum disimpan.
+-Rincian layanan bebas ditambah, dihapus, dan diurutkan lewat kontrol visual.
++KEAMANAN DAN BATASNYA
++Password menggunakan PBKDF2-SHA256 dengan salt acak, 100.000 iterasi.
++Sesi bertanda tangan memakai cookie Secure, HttpOnly, SameSite=Strict.
++Mutasi memeriksa Origin, query memakai parameter, relasi memakai FK RESTRICT.
++Password/hash tidak dikirim dalam API data admin. File gambar diperiksa
++berdasarkan signature; SVG dan alamat eksternal ditolak.
++Pembatas percobaan login dalam kode berlaku per isolate Worker, bukan
++pembatas global lintas semua isolate. Untuk proteksi login dari serangan
++terdistribusi, tambahkan Turnstile atau rate limiting Cloudflare yang sesuai.
++Logout menghapus cookie browser. Token sesi yang disalin sebelumnya tetap
++berlaku sampai habis masa 8 jam, kecuali hash password atau signing secret
++berubah. Tidak ada tabel sesi tambahan pada skema tiga tabel ini.
+ 
+-STRUKTUR KODE
+-assets/css/admin.css  Tema, layout, form, modal, responsif, dan gerakan ringan.
+-assets/js/admin.js    Interaksi antarmuka, form, foto, dan navigasi pratinjau.
+-assets/js/store.js    Adapter data sementara. Titik penggantian ke API nanti.
+-assets/images/       Logo resmi dan foto cover dari aset website final KWP.
+-assets/fonts/        Inter Tight lokal beserta lisensinya.
+-quality-check/       Hasil pemeriksaan yang selesai dijalankan.
++PENGUJIAN
++Backend: node --test tests/backend.test.mjs (Node 24+, SQLite bawaan).
++Antarmuka: install dependency pengujian saja, tanpa build aplikasi:
++  npm install --no-save --no-package-lock happy-dom@21.0.4
++  node --test tests/frontend.test.mjs
++Berkas quality-check bawaan versi UI V1 adalah catatan historis.
++Status integrasi terbaru tercatat pada INTEGRASI_D1_STATUS.json di root.
+ 
+-TAHAP BERIKUTNYA
+-Autentikasi server, API CRUD, D1, dan penyimpanan file permanen belum dibuat.
+-Integrasi Cloudflare dilakukan setelah HTML admin disetujui.
+-Skema tetap users, layanan, proyek; users hanya untuk autentikasi.
+-ID sementara pada pratinjau dapat diganti ID database saat integrasi.
+-Mode pratinjau belum memperbarui layanan atau proyek di website publik.
++MENJALANKAN LOKAL
++Berkas HTML yang dibuka melalui file:// atau server Python statis tidak
++menyediakan API database. Untuk integrasi, gunakan deployment Pages atau
++Wrangler Pages dev dengan binding D1 lokal dan secret pengembangan terpisah.
++BUKA_ADMIN.bat dan buka_admin.py adalah helper historis pratinjau V1 saja.
+diff --git a/admin/assets/js/admin.js b/admin/assets/js/admin.js
+index 3e190f0..bd0b668 100644
+--- a/admin/assets/js/admin.js
++++ b/admin/assets/js/admin.js
+@@ -1,4 +1,4 @@
+-(function(){
++(async function(){
+  'use strict';
+  const S=window.KWPAdminStore;
+  const page=document.body.dataset.page;
+@@ -37,7 +37,7 @@
+  function hydrate(scope=document){scope.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));}
+  function toast(message,error=false){const el=$('.toast');if(!el)return;el.textContent=message;el.classList.toggle('error',error);el.hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.hidden=true,5000);}
+  function badge(active){return `<span class="badge${active?'':' off'}">${active?'Aktif':'Nonaktif'}</span>`;}
+- function safePhoto(path){return typeof path==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path)?path:'';}
++ function safePhoto(path){return typeof path==='string'&&(/^(?:\/assets\/images\/[a-zA-Z0-9_.-]+\.(?:webp|png|jpg|jpeg)|\/api\/media\/[a-f0-9-]+\.(?:webp|png|jpg))$/.test(path)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path))?path:'';}
+  function thumb(row){const src=safePhoto(row.foto?.[0]?.path);return src?`<img class="thumb" src="${src}" alt="" loading="lazy">`:`<span class="thumb-fallback">${icon('image')}</span>`;}
+  function empty(title,copy,href='',label='',compact=false){return `<div class="empty${compact?' compact':''}"><span>${icon('folder')}</span><h3>${title}</h3><p>${copy}</p>${href?`<a class="button small" href="${href}">${icon('plus')}${label}</a>`:''}</div>`;}
+  function sortedServices(){return S.list('layanan').sort((a,b)=>Number(a.urutan)-Number(b.urutan));}
+@@ -45,12 +45,30 @@
+  document.addEventListener('click',e=>{if(e.target.closest('[data-close-modal]'))$('#modal').close();});
+  $('#modal')?.addEventListener('click',e=>{if(e.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('#modal').close();}});
+  hydrate();
+- if(page==='login'){
++ if(page==='login'||page==='setup'){
+   $('#toggle-password').addEventListener('click',()=>{const visible=$('#password').type==='password';$('#password').type=visible?'text':'password';$('#toggle-password').setAttribute('aria-pressed',String(visible));$('#toggle-password').setAttribute('aria-label',visible?'Sembunyikan kata sandi':'Tampilkan kata sandi');$('#toggle-password').innerHTML=icon(visible?'eye-off':'eye');});
+-  $('#login-form').addEventListener('submit',e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;$('#password').value='';window.location.href='dashboard.html';});
+-  return;
++  const errorBox=$('#login-error');
++  const showError=error=>{errorBox.textContent=error.message;errorBox.hidden=false;};
++  try{const status=await S.request('/api/status');
++   if(page==='login'&&!status.initialized){$('#setup-link').hidden=!status.setupEnabled;showError(new Error(status.setupEnabled?'Akun admin belum dibuat. Lanjutkan penyiapan akun pertama.':'Penyiapan akun admin belum selesai.'));}
++   if(page==='setup'&&status.initialized){location.replace('login.html');return;}
++   if(page==='setup'&&!status.setupEnabled){showError(new Error('Penyiapan belum diaktifkan oleh pengelola website.'));$('.login-submit').disabled=true;}
++  }catch(error){showError(error);}
++  $('#login-form').addEventListener('submit',async e=>{e.preventDefault();if(!e.currentTarget.reportValidity())return;errorBox.hidden=true;const button=$('.login-submit');button.disabled=true;
++   try{const data={email:$('#email').value.trim(),password:$('#password').value};
++    if(page==='setup'){data.nama=$('#nama-admin').value.trim();data.setupKey=$('#setup-key').value;if(data.password!==$('#password-confirm').value)throw new Error('Konfirmasi kata sandi belum sesuai.');
++     if(window.KWPImportExisting){const label=button.textContent;await window.KWPImportExisting.run(data.setupKey,progress=>button.textContent=`Memindahkan konten ${progress.done}/${progress.total}...`);button.textContent=label;}
++    }
++    await S.request('/api/auth/'+(page==='setup'?'setup':'login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});$('#password').value='';location.replace('dashboard.html');
++   }catch(error){showError(error);button.disabled=false;button.textContent=page==='setup'?'Buat akun admin':'Masuk';}
++  });return;
+  }
+- if(!S.available()){$('.preview-note').insertAdjacentHTML('afterend','<p class="storage-warning">Penyimpanan browser tidak tersedia. Form masih dapat dilihat, tetapi data uji tidak dapat disimpan.</p>');}
++ try{await S.refresh();}catch(error){
++  if(error.status===401){location.replace('login.html');return;}
++  $('#main').innerHTML='<section class="panel"><h1>Data belum dapat dimuat</h1><p class="field-help" id="load-error"></p><button type="button" class="button" id="retry-load" style="margin-top:20px">Coba kembali</button></section>';$('#load-error').textContent=error.message;$('#retry-load').addEventListener('click',()=>location.reload());return;
++ }
++ const account=S.user();if(account){const sidebarName=$('.admin-id>span:last-child');if(sidebarName?.firstChild)sidebarName.firstChild.textContent=account.nama;const topName=$('.topbar-user');if(topName){const avatar=topName.querySelector('.avatar');topName.replaceChildren(avatar,document.createTextNode(account.nama));}}
++ document.querySelectorAll('[data-logout]').forEach(link=>link.addEventListener('click',async e=>{e.preventDefault();try{await S.request('/api/auth/logout',{method:'POST'});location.replace('login.html');}catch(error){toast(error.message,true);}}));
+  const sidebar=$('#sidebar'),backdrop=$('.sidebar-backdrop');
+  function closeMenu(){sidebar.classList.remove('is-open');backdrop.hidden=true;$('.mobile-menu').setAttribute('aria-expanded','false');}
+  $('.mobile-menu').addEventListener('click',()=>{const opened=sidebar.classList.toggle('is-open');backdrop.hidden=!opened;$('.mobile-menu').setAttribute('aria-expanded',String(opened));});
+@@ -86,20 +104,21 @@
+    $('#list-empty').innerHTML=rows.length?'':all.length?empty('Tidak ada hasil yang cocok','Coba ubah pencarian atau filter yang dipilih.'):empty(`Belum ada ${kind}`,kind==='layanan'?'Tambahkan kategori layanan pertama untuk mulai mengelola isi website.':'Dokumentasikan pekerjaan dan hubungkan dengan layanan yang sesuai.',`${kind}-form.html`,`Tambah ${kind}`);
+   };
+   $('#search').addEventListener('input',refreshList);$('#filter-status').addEventListener('change',refreshList);$('#filter-service')?.addEventListener('change',refreshList);refreshList();
+-  if(new URLSearchParams(location.search).get('saved')==='1')toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil disimpan untuk pratinjau.`);
++  if(new URLSearchParams(location.search).get('saved')==='1')toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil disimpan.`);
+   document.addEventListener('click',e=>{const button=e.target.closest('[data-delete]');if(!button)return;const row=S.get(kind,button.dataset.delete);if(!row)return;
+    const related=kind==='layanan'?S.list('proyek').filter(p=>p.layanan_id===row.id).length:0;
+    if(related){openModal('Layanan masih digunakan',`<p class="modal-copy"><strong>${esc(row.nama)}</strong> memiliki ${related} proyek. Pindahkan atau hapus proyek terkait terlebih dahulu. Layanan juga bisa dinonaktifkan melalui form edit.</p>`,`<button class="button secondary" type="button" data-close-modal>Tutup</button><a class="button" href="layanan-form.html?id=${encodeURIComponent(row.id)}">Edit layanan</a>`);return;}
+-   openModal(`Hapus ${kind}?`,`<p class="modal-copy">Hapus <strong>${esc(row.nama)}</strong> dari data pratinjau? Tindakan ini tidak mengubah website publik.</p>`,`<button class="button secondary" type="button" data-close-modal>Batal</button><button class="button danger" id="confirm-delete" type="button">Hapus ${kind}</button>`);
+-   $('#confirm-delete').addEventListener('click',()=>{try{S.remove(kind,row.id);$('#modal').close();refreshList();toast(`${kind==='layanan'?'Layanan':'Proyek'} dihapus dari pratinjau.`);}catch(error){toast(error.message,true);}});
++   openModal(`Hapus ${kind}?`,`<p class="modal-copy">Hapus <strong>${esc(row.nama)}</strong> secara permanen? Data ini juga akan dihapus dari tampilan website.</p>`,`<button class="button secondary" type="button" data-close-modal>Batal</button><button class="button danger" id="confirm-delete" type="button">Hapus ${kind}</button>`);
++   $('#confirm-delete').addEventListener('click',async()=>{try{$('#confirm-delete').disabled=true;await S.remove(kind,row.id);$('#modal').close();refreshList();toast(`${kind==='layanan'?'Layanan':'Proyek'} berhasil dihapus.`);}catch(error){if($('#confirm-delete'))$('#confirm-delete').disabled=false;toast(error.message,true);}});
+   });
+  }
+  if(page!=='layanan-form'&&page!=='proyek-form')return;
+  const kind=page.split('-')[0],params=new URLSearchParams(location.search),id=params.get('id');
++ if(S.media()==='d1')$('.photo-hint').textContent+=(kind==='layanan'?' Dua foto pertama digunakan sebagai latar.':'')+' Gabungan foto maksimal 1,8 MB setelah optimasi.';
+  const record=id?S.get(kind,id):null;
+  let photos=record?.foto?structuredClone(record.foto):[],details=record?.rincian?structuredClone(record.rincian):[],dirty=false,uploading=false,queue=Promise.resolve();
+  const form=$('#record-form');
+- if(id&&!record){form.hidden=true;$('.page-heading h1').textContent=`${kind==='layanan'?'Layanan':'Proyek'} tidak ditemukan`;$('#form-notice').innerHTML=`<div class="form-notice">Data ini tidak tersedia dalam tab pratinjau. <a href="${kind}.html">Kembali ke daftar ${kind}</a>.</div>`;return;}
++ if(id&&!record){form.hidden=true;$('.page-heading h1').textContent=`${kind==='layanan'?'Layanan':'Proyek'} tidak ditemukan`;$('#form-notice').innerHTML=`<div class="form-notice">Data ini tidak tersedia di database. <a href="${kind}.html">Kembali ke daftar ${kind}</a>.</div>`;return;}
+  if(record){$('.page-heading h1').textContent=`Edit ${kind}`;$('.breadcrumbs>span:last-child').textContent=`${kind==='layanan'?'Layanan':'Proyek'} / Edit`;$('#save-record').textContent='Simpan perubahan';document.title=`Edit ${kind} | Admin KWP`;}
+  if(kind==='proyek'){
+   const services=sortedServices();$('#layanan_id').insertAdjacentHTML('beforeend',services.map(s=>`<option value="${esc(s.id)}">${esc(s.nama)}${s.aktif?'':' (Nonaktif)'}</option>`).join(''));
+@@ -137,7 +156,7 @@
+  function addFiles(files){
+   const incoming=Array.from(files);if(!incoming.length)return;
+   queue=queue.then(async()=>{uploading=true;$('#save-record').disabled=true;$('#photo-error').hidden=true;const errors=[];
+-   for(const file of incoming){if(photos.length>=12){errors.push('Maksimal 12 foto per layanan atau proyek dalam pratinjau.');break;}try{photos.push(await compress(file));dirty=true;}catch(error){errors.push(error.message);}}
++   for(const file of incoming){if(photos.length>=12){errors.push('Maksimal 12 foto per layanan atau proyek.');break;}try{photos.push(await compress(file));dirty=true;}catch(error){errors.push(error.message);}}
+    renderPhotos();if(errors.length){$('#photo-error').textContent=errors.join(' ');$('#photo-error').hidden=false;}uploading=false;$('#save-record').disabled=kind==='proyek'&&!S.list('layanan').length;$('#photo-input').value='';
+   }).catch(error=>{uploading=false;$('#save-record').disabled=false;toast(error.message,true);});
+  }
+@@ -145,13 +164,13 @@
+  for(const event of ['dragenter','dragover'])$('#dropzone').addEventListener(event,e=>{e.preventDefault();$('#dropzone').classList.add('is-dragging');});
+  for(const event of ['dragleave','drop'])$('#dropzone').addEventListener(event,e=>{e.preventDefault();$('#dropzone').classList.remove('is-dragging');if(event==='drop')addFiles(e.dataTransfer.files);});
+  renderPhotos();
+- form.addEventListener('submit',e=>{
++ form.addEventListener('submit',async e=>{
+   e.preventDefault();if(uploading||!form.reportValidity())return;collectDetails();
+   const value=name=>$('#'+name).value.trim();
+   const data={nama:value('nama'),deskripsi:value('deskripsi'),foto:photos,aktif:$('#aktif').checked};
+   if(id)data.id=id;
+   if(kind==='layanan'){data.judul=value('judul');data.urutan=Number(value('urutan'));data.rincian=details.map(d=>({icon:d.icon,judul:d.judul.trim(),deskripsi:d.deskripsi.trim()}));}
+   else for(const key of ['layanan_id','lokasi','klien','periode','peran_kwp'])data[key]=value(key);
+-  try{S.save(kind,data);dirty=false;location.href=`${kind}.html?saved=1`;}catch(error){toast(error.message,true);}
++  try{$('#save-record').disabled=true;$('#save-record').textContent='Menyimpan...';await S.save(kind,data);dirty=false;location.href=`${kind}.html?saved=1`;}catch(error){$('#save-record').disabled=false;$('#save-record').textContent=record?'Simpan perubahan':`Simpan ${kind}`;toast(error.message,true);}
+  });
+ })();
+diff --git a/admin/assets/js/import.js b/admin/assets/js/import.js
+new file mode 100644
+index 0000000..f5bfa48
+--- /dev/null
++++ b/admin/assets/js/import.js
+@@ -0,0 +1,38 @@
++/* One-time import of the approved website content and its existing photo bytes.
++   Runs only with the private setup code, before the first admin account exists. */
++(() => {
++ 'use strict';
++ const placeholders=new Set(['Belum diisi','Belum dikonfirmasi','Data proyek belum dilengkapi']);
++ const clean=value=>typeof value==='string'&&!placeholders.has(value.trim())?value.trim():'';
++ const plain=value=>clean(value).replace(/<[^>]*>/g,'');
++ async function defaultImageReader(imageId){
++  if(!/^[a-zA-Z0-9_-]+$/.test(imageId))throw new Error('Nama aset foto tidak valid.');
++  const response=await fetch(`/assets/images/${imageId}.webp`,{cache:'no-store'});
++  if(!response.ok)throw new Error(`Foto ${imageId} belum dapat dimuat.`);
++  const bytes=new Uint8Array(await response.arrayBuffer());let binary='';
++  for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.slice(offset,offset+8192));
++  return `data:image/webp;base64,${btoa(binary)}`;
++ }
++ async function prepare(source,imageReader=defaultImageReader){
++  if(!source||!Array.isArray(source.services)||!Array.isArray(source.projects))throw new Error('Sumber konten website belum tersedia.');
++  const cache=new Map(),serviceIds=new Map(),records=[];
++  const photo=async(imageId,caption='')=>{if(!cache.has(imageId))cache.set(imageId,imageReader(imageId));return {path:await cache.get(imageId),caption:clean(caption),nama:`${imageId}.webp`};};
++  for(const [index,item] of source.services.entries()){
++   const id=index+1;serviceIds.set(item.id,id);const foto=[];
++   for(const imageId of item.photos||[])foto.push(await photo(imageId));
++   records.push({kind:'layanan',record:{id,nama:clean(item.label),judul:clean(item.title),deskripsi:plain(item.support),rincian:(item.cards||[]).map(card=>({icon:card[0],judul:clean(card[1]),deskripsi:clean(card[2])})),foto,urutan:id,aktif:true}});
++  }
++  for(const [index,item] of source.projects.entries()){
++   const layananId=serviceIds.get(item.service);if(!layananId)throw new Error('Layanan untuk dokumentasi proyek tidak ditemukan.');const foto=[];
++   for(const [imageId,caption] of item.photos||[])foto.push(await photo(imageId,caption));
++   records.push({kind:'proyek',record:{id:index+1,layanan_id:layananId,nama:clean(item.name)||clean(item.title),deskripsi:clean(item.subtitle),lokasi:clean(item.location),klien:clean(item.client),periode:clean(item.date),peran_kwp:clean(item.role),foto,aktif:true}});
++  }
++  return records;
++ }
++ async function run(setupKey,onProgress=()=>{}){
++  const records=await prepare(window.KWP_DATA);let done=0;onProgress({done,total:records.length});
++  for(const payload of records){await window.KWPAdminStore.request('/api/bootstrap/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,setupKey})});onProgress({done:++done,total:records.length});}
++  return {records:done};
++ }
++ window.KWPImportExisting=Object.freeze({prepare,run});
++})();
+diff --git a/admin/assets/js/store.js b/admin/assets/js/store.js
+index 26c4a17..4acd451 100644
+--- a/admin/assets/js/store.js
++++ b/admin/assets/js/store.js
+@@ -1,33 +1,29 @@
+-/* Temporary preview adapter. Replace this adapter with authenticated API calls later.
+-   Empty by default. No credentials, database requests, or public-site writes. */
++/* Same-origin D1 API adapter. No credentials or CMS records in browser storage. */
+ (function(){
+  'use strict';
+- const KEY='kwp-admin-preview-v1';
+- const empty=()=>({layanan:[],proyek:[]});
+- let cached=empty();
+- let available=true;
+- try{const value=JSON.parse(sessionStorage.getItem(KEY)||'null');if(value&&Array.isArray(value.layanan)&&Array.isArray(value.proyek))cached=value;}catch{available=false;}
++ let cached={layanan:[],proyek:[],user:null,media:'d1'};
+  const copy=value=>JSON.parse(JSON.stringify(value));
+- function commit(next){
+-  if(!available)throw new Error('Penyimpanan sementara tidak tersedia. Buka lewat server lokal dan izinkan penyimpanan browser.');
+-  try{sessionStorage.setItem(KEY,JSON.stringify(next));cached=next;}catch{throw new Error('Penyimpanan tab penuh. Kurangi jumlah foto atau pilih gambar yang lebih kecil. Data sebelumnya tetap aman.');}
++ async function request(path,options={}){
++  let response;
++  try{response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options});}catch{throw new Error('Koneksi ke server gagal. Periksa jaringan lalu coba kembali.');}
++  let data;try{data=await response.json();}catch{throw new Error('Server belum menyediakan API admin. Periksa hasil deployment.');}
++  if(!response.ok){const error=new Error(data.error||'Permintaan tidak dapat diproses.');error.status=response.status;throw error;}return data;
+  }
+- function requireKind(kind){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');}
+- function list(kind){requireKind(kind);return copy(cached[kind]);}
+- function get(kind,id){return list(kind).find(row=>row.id===id)||null;}
+- function save(kind,data){
+-  requireKind(kind);const next=copy(cached);const record=copy(data);
+-  if(!record.nama?.trim())throw new Error('Nama wajib diisi.');
+-  if(kind==='layanan'&&!record.judul?.trim())throw new Error('Judul utama wajib diisi.');
+-  if(kind==='proyek'&&!next.layanan.some(s=>s.id===record.layanan_id))throw new Error('Pilih kategori layanan yang tersedia.');
+-  if(record.id){const index=next[kind].findIndex(r=>r.id===record.id);if(index<0)throw new Error('Data tidak ditemukan.');next[kind][index]=record;}
+-  else{record.id=typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);next[kind].push(record);}
+-  commit(next);return copy(record);
++ function list(kind){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');return copy(cached[kind]);}
++ function get(kind,id){return list(kind).find(row=>row.id===String(id))||null;}
++ async function refresh(){cached=await request('/api/admin/data');return copy(cached);}
++ async function upload(photo){
++  if(!photo.path?.startsWith('data:image/'))return photo;
++  const blob=await (await fetch(photo.path)).blob();const result=await request('/api/admin/upload',{method:'POST',headers:{'Content-Type':blob.type},body:blob});return {...photo,path:result.path};
+  }
+- function remove(kind,id){
+-  requireKind(kind);if(!cached[kind].some(r=>r.id===id))throw new Error('Data tidak ditemukan.');
+-  if(kind==='layanan'&&cached.proyek.some(p=>p.layanan_id===id))throw new Error('Layanan masih memiliki proyek. Pindahkan atau hapus proyek terkait terlebih dahulu, atau nonaktifkan layanannya.');
+-  const next=copy(cached);next[kind]=next[kind].filter(r=>r.id!==id);commit(next);
++ async function save(kind,data){
++  if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');
++  const record=copy(data);
++  if(cached.media==='d1'&&new TextEncoder().encode(JSON.stringify(record.foto||[])).length>1800000)throw new Error('Gabungan foto terlalu besar. Kurangi jumlah foto atau perkecil gambar.');
++  record.foto=await Promise.all((record.foto||[]).map(upload));
++  const result=await request(`/api/admin/${kind}${record.id?'/'+encodeURIComponent(record.id):''}`,{method:record.id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});
++  const index=cached[kind].findIndex(row=>row.id===result.record.id);if(index<0)cached[kind].push(result.record);else cached[kind][index]=result.record;return copy(result.record);
+  }
+- window.KWPAdminStore=Object.freeze({list,get,save,remove,available:()=>available});
++ async function remove(kind,id){if(!['layanan','proyek'].includes(kind))throw new Error('Jenis data tidak dikenal.');await request(`/api/admin/${kind}/${encodeURIComponent(id)}`,{method:'DELETE'});cached[kind]=cached[kind].filter(row=>row.id!==String(id));}
++ window.KWPAdminStore=Object.freeze({request,list,get,save,remove,refresh,available:()=>true,user:()=>copy(cached.user),media:()=>cached.media});
+ })();
+diff --git a/admin/dashboard.html b/admin/dashboard.html
+index 26e1da5..c9001ab 100644
+--- a/admin/dashboard.html
++++ b/admin/dashboard.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Dashboard | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="dashboard"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html" aria-current="page"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Dashboard</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Mode pratinjau <span class="note-divider">·</span> Data uji hanya disimpan sementara di tab ini.</span></div><div class="page-heading"><div><h1>Dashboard</h1><p>Kelola layanan dan dokumentasi proyek dalam satu tempat.</p></div></div><div class="stats"><article class="stat-card"><span class="stat-icon" data-icon="layers"></span><div><h2>Layanan</h2><strong id="stat-services">0</strong><p id="stat-active-services">0 aktif</p></div></article><article class="stat-card"><span class="stat-icon" data-icon="helmet"></span><div><h2>Proyek</h2><strong id="stat-projects">0</strong><p id="stat-active-projects">0 aktif</p></div></article><article class="stat-card"><span class="stat-icon" data-icon="folder"></span><div><h2>Kategori tanpa proyek</h2><strong id="stat-empty">0</strong><p>Belum ada dokumentasi</p></div></article></div><div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Dokumentasi proyek</h2><a href="proyek.html">Lihat semua</a></div><div id="recent-projects"></div></section><section class="panel"><div class="panel-heading"><h2>Mulai kelola</h2></div><div class="quick-actions"><a class="button" href="proyek-form.html"><span data-icon="plus"></span>Tambah proyek</a><a class="button secondary" href="layanan.html"><span data-icon="layers"></span>Kelola layanan</a></div><div class="info-box"><span data-icon="info"></span><p><strong>Mulai dari layanan</strong>Tambahkan kategori layanan, lalu lengkapi dokumentasi proyek yang terkait.</p></div></section></div><section class="panel category-panel"><div class="panel-heading"><h2>Kategori layanan</h2><a href="layanan.html">Kelola layanan</a></div><div id="category-summary"></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Dashboard | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="dashboard"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html" aria-current="page"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Dashboard</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Admin KWP <span class="note-divider">·</span> Perubahan tersimpan ke database website.</span></div><div class="page-heading"><div><h1>Dashboard</h1><p>Kelola layanan dan dokumentasi proyek dalam satu tempat.</p></div></div><div class="stats"><article class="stat-card"><span class="stat-icon" data-icon="layers"></span><div><h2>Layanan</h2><strong id="stat-services">0</strong><p id="stat-active-services">0 aktif</p></div></article><article class="stat-card"><span class="stat-icon" data-icon="helmet"></span><div><h2>Proyek</h2><strong id="stat-projects">0</strong><p id="stat-active-projects">0 aktif</p></div></article><article class="stat-card"><span class="stat-icon" data-icon="folder"></span><div><h2>Kategori tanpa proyek</h2><strong id="stat-empty">0</strong><p>Belum ada dokumentasi</p></div></article></div><div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Dokumentasi proyek</h2><a href="proyek.html">Lihat semua</a></div><div id="recent-projects"></div></section><section class="panel"><div class="panel-heading"><h2>Mulai kelola</h2></div><div class="quick-actions"><a class="button" href="proyek-form.html"><span data-icon="plus"></span>Tambah proyek</a><a class="button secondary" href="layanan.html"><span data-icon="layers"></span>Kelola layanan</a></div><div class="info-box"><span data-icon="info"></span><p><strong>Mulai dari layanan</strong>Tambahkan kategori layanan, lalu lengkapi dokumentasi proyek yang terkait.</p></div></section></div><section class="panel category-panel"><div class="panel-heading"><h2>Kategori layanan</h2><a href="layanan.html">Kelola layanan</a></div><div id="category-summary"></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/layanan-form.html b/admin/layanan-form.html
+index ff19e8d..97e39fe 100644
+--- a/admin/layanan-form.html
++++ b/admin/layanan-form.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Tambah layanan | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="layanan-form"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html" aria-current="page"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Layanan / Tambah</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Mode pratinjau <span class="note-divider">·</span> Data uji hanya disimpan sementara di tab ini.</span></div><div class="page-heading"><div><h1>Tambah layanan</h1><p>Isi informasi layanan dan atur tampilannya di website.</p></div></div><div id="form-notice"></div><form id="record-form"><div class="form-grid"><div class="form-primary"><section class="panel"><h2 class="accent-heading">Informasi layanan</h2><div class="field"><label for="nama">Nama kategori <span class="required" aria-label="wajib diisi">*</span></label><input id="nama" name="nama" placeholder="Contoh: Perencanaan Teknis, Survei & Desain" required maxlength="240"><small>Nama yang tampil pada tab layanan.</small></div><div class="field"><label for="judul">Judul utama <span class="required" aria-label="wajib diisi">*</span></label><input id="judul" name="judul" placeholder="Contoh: Pra-Konstruksi: Survei & Rekayasa Desain" required maxlength="240"><small>Judul besar di dalam panel layanan.</small></div><div class="field"><label for="deskripsi">Deskripsi</label><textarea id="deskripsi" name="deskripsi" placeholder="Kalimat pendukung layanan" rows="3" maxlength="6000"></textarea></div></section><section class="panel"><div class="panel-heading"><div><h2 class="accent-heading">Rincian layanan</h2><p>Pilih ikon, tulis judul, lalu isi penjelasannya.</p></div></div><div id="detail-items"></div><button class="button secondary small" id="add-detail" type="button"><span data-icon="plus"></span>Tambah rincian</button></section></div><aside class="form-secondary"><section class="panel photo-panel"><h2 class="accent-heading">Foto latar</h2><div class="dropzone" id="dropzone"><span data-icon="upload"></span><strong>Tarik foto ke sini</strong><span>atau</span><label class="button secondary small" for="photo-input">Pilih foto</label><input class="visually-hidden" id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG, WebP · Maks. 8 MB per foto</small></div><div id="photo-list"></div><p class="photo-hint">Foto digunakan sebagai latar panel layanan.</p><p class="field-error" id="photo-error" role="alert" hidden></p></section><section class="panel"><h2 class="accent-heading">Tampilan</h2><div class="field"><label for="urutan">Urutan kategori</label><input type="number" id="urutan" name="urutan" min="1" max="999" value="1" required></div><label class="switch-label"><input id="aktif" name="aktif" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span>Aktif</span></label><p class="field-help">Tampilkan layanan di website.</p></section><section class="panel"><h2 class="accent-heading">Pratinjau</h2><div class="service-preview" id="service-preview"><span class="section-tag">LAYANAN</span><h3 id="preview-title">Judul utama layanan</h3><p id="preview-description">Deskripsi layanan akan tampil di sini.</p></div></section></aside></div><div class="form-actions"><p><span class="required">*</span> Wajib diisi</p><div><a href="layanan.html" class="button secondary" id="cancel-form">Batal</a><button class="button" type="submit" id="save-record">Simpan layanan</button></div></div></form></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Tambah layanan | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="layanan-form"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html" aria-current="page"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Layanan / Tambah</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Admin KWP <span class="note-divider">·</span> Perubahan tersimpan ke database website.</span></div><div class="page-heading"><div><h1>Tambah layanan</h1><p>Isi informasi layanan dan atur tampilannya di website.</p></div></div><div id="form-notice"></div><form id="record-form"><div class="form-grid"><div class="form-primary"><section class="panel"><h2 class="accent-heading">Informasi layanan</h2><div class="field"><label for="nama">Nama kategori <span class="required" aria-label="wajib diisi">*</span></label><input id="nama" name="nama" placeholder="Contoh: Perencanaan Teknis, Survei & Desain" required maxlength="240"><small>Nama yang tampil pada tab layanan.</small></div><div class="field"><label for="judul">Judul utama <span class="required" aria-label="wajib diisi">*</span></label><input id="judul" name="judul" placeholder="Contoh: Pra-Konstruksi: Survei & Rekayasa Desain" required maxlength="240"><small>Judul besar di dalam panel layanan.</small></div><div class="field"><label for="deskripsi">Deskripsi</label><textarea id="deskripsi" name="deskripsi" placeholder="Kalimat pendukung layanan" rows="3" maxlength="6000"></textarea></div></section><section class="panel"><div class="panel-heading"><div><h2 class="accent-heading">Rincian layanan</h2><p>Pilih ikon, tulis judul, lalu isi penjelasannya.</p></div></div><div id="detail-items"></div><button class="button secondary small" id="add-detail" type="button"><span data-icon="plus"></span>Tambah rincian</button></section></div><aside class="form-secondary"><section class="panel photo-panel"><h2 class="accent-heading">Foto latar</h2><div class="dropzone" id="dropzone"><span data-icon="upload"></span><strong>Tarik foto ke sini</strong><span>atau</span><label class="button secondary small" for="photo-input">Pilih foto</label><input class="visually-hidden" id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG, WebP · Maks. 8 MB per foto</small></div><div id="photo-list"></div><p class="photo-hint">Foto digunakan sebagai latar panel layanan.</p><p class="field-error" id="photo-error" role="alert" hidden></p></section><section class="panel"><h2 class="accent-heading">Tampilan</h2><div class="field"><label for="urutan">Urutan kategori</label><input type="number" id="urutan" name="urutan" min="1" max="999" value="1" required></div><label class="switch-label"><input id="aktif" name="aktif" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span>Aktif</span></label><p class="field-help">Tampilkan layanan di website.</p></section><section class="panel"><h2 class="accent-heading">Pratinjau</h2><div class="service-preview" id="service-preview"><span class="section-tag">LAYANAN</span><h3 id="preview-title">Judul utama layanan</h3><p id="preview-description">Deskripsi layanan akan tampil di sini.</p></div></section></aside></div><div class="form-actions"><p><span class="required">*</span> Wajib diisi</p><div><a href="layanan.html" class="button secondary" id="cancel-form">Batal</a><button class="button" type="submit" id="save-record">Simpan layanan</button></div></div></form></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/layanan.html b/admin/layanan.html
+index b8e6e8b..b937c07 100644
+--- a/admin/layanan.html
++++ b/admin/layanan.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Layanan | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="layanan"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html" aria-current="page"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Layanan</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Mode pratinjau <span class="note-divider">·</span> Data uji hanya disimpan sementara di tab ini.</span></div><div class="page-heading"><div><h1>Layanan</h1><p>Atur kategori dan isi layanan yang tampil di website.</p></div><a class="button" href="layanan-form.html"><span data-icon="plus"></span>Tambah layanan</a></div><section class="panel list-panel"><div class="filters"><div class="search-wrap"><span data-icon="search"></span><input id="search" type="search" aria-label="Cari layanan" placeholder="Cari layanan..."></div><select id="filter-status" aria-label="Filter status"><option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div><div class="table-scroll"><table><thead><tr><th scope="col">Urutan</th><th scope="col">Nama kategori</th><th scope="col">Judul utama</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody id="records"></tbody></table></div><div id="list-empty"></div><div class="table-footer"><span id="record-count">0 layanan</span><p><span data-icon="info"></span>Layanan yang masih memiliki proyek tidak dapat dihapus.</p></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Layanan | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="layanan"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html" aria-current="page"><span data-icon="layers"></span>Layanan</a><a href="proyek.html"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Layanan</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Admin KWP <span class="note-divider">·</span> Perubahan tersimpan ke database website.</span></div><div class="page-heading"><div><h1>Layanan</h1><p>Atur kategori dan isi layanan yang tampil di website.</p></div><a class="button" href="layanan-form.html"><span data-icon="plus"></span>Tambah layanan</a></div><section class="panel list-panel"><div class="filters"><div class="search-wrap"><span data-icon="search"></span><input id="search" type="search" aria-label="Cari layanan" placeholder="Cari layanan..."></div><select id="filter-status" aria-label="Filter status"><option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div><div class="table-scroll"><table><thead><tr><th scope="col">Urutan</th><th scope="col">Nama kategori</th><th scope="col">Judul utama</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody id="records"></tbody></table></div><div id="list-empty"></div><div class="table-footer"><span id="record-count">0 layanan</span><p><span data-icon="info"></span>Layanan yang masih memiliki proyek tidak dapat dihapus.</p></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/login.html b/admin/login.html
+index a202e0d..131b3ae 100644
+--- a/admin/login.html
++++ b/admin/login.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Login | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="login"><a class="skip" href="#main">Lewati navigasi</a><main id="main" class="login-layout"><section class="login-visual" aria-label="PT Karya Wijaya Perkasa"><img class="login-photo" src="assets/images/login-cover.webp" alt="Konstruksi gedung dan tower crane"><div class="login-shade"></div><div class="login-brand"><img src="assets/images/kwp-logo-primary-white-text.png" alt="Karya Wijaya Perkasa" width="254" height="140"></div><div class="login-message"><h1>Satu pintu untuk<br>layanan terpadu.</h1><div class="gradient-line"></div></div><p class="login-tagline">Perencanaan Teknis, Konstruksi &amp; Pengadaan</p></section><section class="login-panel"><div class="login-form-wrap"><span class="section-tag">ADMIN KWP</span><h2>Selamat datang kembali</h2><p class="login-intro">Masuk untuk mengelola layanan dan dokumentasi proyek.</p><div class="login-rule"></div><form id="login-form"><label for="email">Email</label><input id="email" name="email" type="email" placeholder="admin@contoh.com" autocomplete="username" required><label for="password">Kata sandi</label><div class="password-wrap"><input id="password" name="password" type="password" placeholder="Masukkan kata sandi" autocomplete="current-password" required><button class="icon-btn" type="button" id="toggle-password" aria-label="Tampilkan kata sandi" aria-pressed="false"><span data-icon="eye"></span></button></div><p class="login-preview"><span data-icon="info"></span>Pratinjau tampilan. Gunakan email valid dan kata sandi bebas. Belum terhubung ke akun admin.</p><button class="button login-submit" type="submit">Masuk</button></form><a class="back-website" href="../index.html">Kembali ke website</a><p class="access-note">Akses khusus pengelola PT Karya Wijaya Perkasa.</p><footer>© 2026 PT Karya Wijaya Perkasa</footer></div></section></main><noscript><div class="no-js">Aktifkan JavaScript untuk membuka dashboard.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Login | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="login"><a class="skip" href="#main">Lewati navigasi</a><main id="main" class="login-layout"><section class="login-visual" aria-label="PT Karya Wijaya Perkasa"><img class="login-photo" src="assets/images/login-cover.webp" alt="Konstruksi gedung dan tower crane"><div class="login-shade"></div><div class="login-brand"><img src="assets/images/kwp-logo-primary-white-text.png" alt="Karya Wijaya Perkasa" width="254" height="140"></div><div class="login-message"><h1>Satu pintu untuk<br>layanan terpadu.</h1><div class="gradient-line"></div></div><p class="login-tagline">Perencanaan Teknis, Konstruksi &amp; Pengadaan</p></section><section class="login-panel"><div class="login-form-wrap"><span class="section-tag">ADMIN KWP</span><h2>Selamat datang kembali</h2><p class="login-intro">Masuk untuk mengelola layanan dan dokumentasi proyek.</p><div class="login-rule"></div><form id="login-form"><label for="email">Email</label><input id="email" name="email" type="email" placeholder="Email admin" autocomplete="username" required><label for="password">Kata sandi</label><div class="password-wrap"><input id="password" name="password" type="password" placeholder="Masukkan kata sandi" autocomplete="current-password" required><button class="icon-btn" type="button" id="toggle-password" aria-label="Tampilkan kata sandi" aria-pressed="false"><span data-icon="eye"></span></button></div><p id="login-error" class="field-error" role="alert" hidden></p><button class="button login-submit" type="submit">Masuk</button></form><a id="setup-link" class="back-website" href="setup.html" hidden>Siapkan akun admin pertama</a><a class="back-website" href="../index.html">Kembali ke website</a><p class="access-note">Akses khusus pengelola PT Karya Wijaya Perkasa.</p><footer>© 2026 PT Karya Wijaya Perkasa</footer></div></section></main><noscript><div class="no-js">Aktifkan JavaScript untuk membuka dashboard.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/proyek-form.html b/admin/proyek-form.html
+index f015b16..dc04024 100644
+--- a/admin/proyek-form.html
++++ b/admin/proyek-form.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Tambah proyek | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="proyek-form"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html" aria-current="page"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Proyek / Tambah</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Mode pratinjau <span class="note-divider">·</span> Data uji hanya disimpan sementara di tab ini.</span></div><div class="page-heading"><div><h1>Tambah proyek</h1><p>Pilih layanan, isi keterangan, lalu unggah dokumentasi.</p></div></div><div id="form-notice"></div><form id="record-form"><div class="form-grid"><div class="form-primary"><section class="panel"><h2 class="accent-heading">Informasi proyek</h2><div class="field"><label for="layanan_id">Kategori layanan <span class="required" aria-label="wajib diisi">*</span></label><select id="layanan_id" name="layanan_id" required><option value="">Pilih layanan</option></select><small id="service-help">Pilih layanan yang terkait dengan proyek.</small></div><div class="field"><label for="nama">Nama proyek <span class="required" aria-label="wajib diisi">*</span></label><input id="nama" name="nama" placeholder="Contoh: Survei Lapangan" required maxlength="240"></div><div class="field"><label for="deskripsi">Deskripsi</label><textarea id="deskripsi" name="deskripsi" placeholder="Jelaskan pekerjaan yang dilakukan" rows="3" maxlength="6000"></textarea></div><div class="field-grid"><div class="field"><label for="lokasi">Lokasi</label><input id="lokasi" name="lokasi" placeholder="Lokasi proyek" maxlength="240"></div><div class="field"><label for="klien">Nama klien</label><input id="klien" name="klien" placeholder="Nama perusahaan / klien" maxlength="240"></div></div><div class="field"><label for="periode">Periode</label><input id="periode" name="periode" placeholder="Contoh: Januari - Maret 2026" maxlength="240"></div><div class="field"><label for="peran_kwp">Peran KWP</label><textarea id="peran_kwp" name="peran_kwp" placeholder="Jelaskan peran KWP dalam pekerjaan ini" rows="3" maxlength="6000"></textarea></div></section></div><aside class="form-secondary"><section class="panel photo-panel"><h2 class="accent-heading">Foto dokumentasi</h2><div class="dropzone" id="dropzone"><span data-icon="upload"></span><strong>Tarik foto ke sini</strong><span>atau</span><label class="button secondary small" for="photo-input">Pilih foto</label><input class="visually-hidden" id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG, WebP · Maks. 8 MB per foto</small></div><div id="photo-list"></div><p class="photo-hint">Foto pertama menjadi sampul proyek. Atur urutan dengan tombol naik/turun.</p><p class="field-error" id="photo-error" role="alert" hidden></p></section><section class="panel"><h2 class="accent-heading">Tampilan</h2><label class="switch-label"><input id="aktif" name="aktif" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span>Aktif</span></label><p class="field-help">Tampilkan proyek di website.</p></section></aside></div><div class="form-actions"><p><span class="required">*</span> Wajib diisi</p><div><a href="proyek.html" class="button secondary" id="cancel-form">Batal</a><button class="button" type="submit" id="save-record">Simpan proyek</button></div></div></form></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Tambah proyek | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="proyek-form"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html" aria-current="page"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Proyek / Tambah</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Admin KWP <span class="note-divider">·</span> Perubahan tersimpan ke database website.</span></div><div class="page-heading"><div><h1>Tambah proyek</h1><p>Pilih layanan, isi keterangan, lalu unggah dokumentasi.</p></div></div><div id="form-notice"></div><form id="record-form"><div class="form-grid"><div class="form-primary"><section class="panel"><h2 class="accent-heading">Informasi proyek</h2><div class="field"><label for="layanan_id">Kategori layanan <span class="required" aria-label="wajib diisi">*</span></label><select id="layanan_id" name="layanan_id" required><option value="">Pilih layanan</option></select><small id="service-help">Pilih layanan yang terkait dengan proyek.</small></div><div class="field"><label for="nama">Nama proyek <span class="required" aria-label="wajib diisi">*</span></label><input id="nama" name="nama" placeholder="Contoh: Survei Lapangan" required maxlength="240"></div><div class="field"><label for="deskripsi">Deskripsi</label><textarea id="deskripsi" name="deskripsi" placeholder="Jelaskan pekerjaan yang dilakukan" rows="3" maxlength="6000"></textarea></div><div class="field-grid"><div class="field"><label for="lokasi">Lokasi</label><input id="lokasi" name="lokasi" placeholder="Lokasi proyek" maxlength="240"></div><div class="field"><label for="klien">Nama klien</label><input id="klien" name="klien" placeholder="Nama perusahaan / klien" maxlength="240"></div></div><div class="field"><label for="periode">Periode</label><input id="periode" name="periode" placeholder="Contoh: Januari - Maret 2026" maxlength="240"></div><div class="field"><label for="peran_kwp">Peran KWP</label><textarea id="peran_kwp" name="peran_kwp" placeholder="Jelaskan peran KWP dalam pekerjaan ini" rows="3" maxlength="6000"></textarea></div></section></div><aside class="form-secondary"><section class="panel photo-panel"><h2 class="accent-heading">Foto dokumentasi</h2><div class="dropzone" id="dropzone"><span data-icon="upload"></span><strong>Tarik foto ke sini</strong><span>atau</span><label class="button secondary small" for="photo-input">Pilih foto</label><input class="visually-hidden" id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" multiple><small>JPG, PNG, WebP · Maks. 8 MB per foto</small></div><div id="photo-list"></div><p class="photo-hint">Foto pertama menjadi sampul proyek. Atur urutan dengan tombol naik/turun.</p><p class="field-error" id="photo-error" role="alert" hidden></p></section><section class="panel"><h2 class="accent-heading">Tampilan</h2><label class="switch-label"><input id="aktif" name="aktif" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span>Aktif</span></label><p class="field-help">Tampilkan proyek di website.</p></section></aside></div><div class="form-actions"><p><span class="required">*</span> Wajib diisi</p><div><a href="proyek.html" class="button secondary" id="cancel-form">Batal</a><button class="button" type="submit" id="save-record">Simpan proyek</button></div></div></form></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/proyek.html b/admin/proyek.html
+index 36acd8d..21a7005 100644
+--- a/admin/proyek.html
++++ b/admin/proyek.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Proyek | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="proyek"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html" aria-current="page"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Proyek</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Mode pratinjau <span class="note-divider">·</span> Data uji hanya disimpan sementara di tab ini.</span></div><div class="page-heading"><div><h1>Proyek</h1><p>Kelola dokumentasi pekerjaan berdasarkan layanan.</p></div><a class="button" href="proyek-form.html"><span data-icon="plus"></span>Tambah proyek</a></div><section class="panel list-panel"><div class="filters"><div class="search-wrap"><span data-icon="search"></span><input id="search" type="search" aria-label="Cari proyek" placeholder="Cari proyek..."></div><select id="filter-service" aria-label="Filter layanan"><option value="">Semua layanan</option></select><select id="filter-status" aria-label="Filter status"><option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div><div class="table-scroll"><table><thead><tr><th scope="col">Proyek</th><th scope="col">Layanan</th><th scope="col">Lokasi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody id="records"></tbody></table></div><div id="list-empty"></div><div class="table-footer"><span id="record-count">0 proyek</span></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Proyek | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="proyek"><a class="skip" href="#main">Lewati navigasi</a><aside class="sidebar" id="sidebar"><a class="brand" href="dashboard.html" aria-label="Dashboard KWP"><img src="assets/images/kwp-logo-primary-color.png" alt="Karya Wijaya Perkasa" width="168" height="88"></a><p class="nav-label">PENGELOLAAN</p><nav aria-label="Menu admin"><a href="dashboard.html"><span data-icon="home"></span>Dashboard</a><a href="layanan.html"><span data-icon="layers"></span>Layanan</a><a href="proyek.html" aria-current="page"><span data-icon="helmet"></span>Proyek</a></nav><div class="side-bottom"><div class="admin-id"><span class="avatar" data-icon="user"></span><span>Admin KWP<small>Pengelola website</small></span></div><a href="login.html" data-logout><span data-icon="logout"></span>Keluar</a></div></aside><div class="sidebar-backdrop" hidden></div><div class="app"><header class="topbar"><div class="breadcrumbs"><button class="icon-btn mobile-menu" type="button" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button><a href="dashboard.html">Admin</a><span>/</span><span>Proyek</span></div><div class="topbar-right"><a class="website-link" href="../index.html" target="_blank" rel="noopener"><span data-icon="external"></span>Lihat website</a><span class="topbar-user"><span class="avatar" data-icon="user"></span>Admin KWP</span></div></header><main id="main" class="main"><div class="preview-note"><span data-icon="info"></span><span>Admin KWP <span class="note-divider">·</span> Perubahan tersimpan ke database website.</span></div><div class="page-heading"><div><h1>Proyek</h1><p>Kelola dokumentasi pekerjaan berdasarkan layanan.</p></div><a class="button" href="proyek-form.html"><span data-icon="plus"></span>Tambah proyek</a></div><section class="panel list-panel"><div class="filters"><div class="search-wrap"><span data-icon="search"></span><input id="search" type="search" aria-label="Cari proyek" placeholder="Cari proyek..."></div><select id="filter-service" aria-label="Filter layanan"><option value="">Semua layanan</option></select><select id="filter-status" aria-label="Filter status"><option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select></div><div class="table-scroll"><table><thead><tr><th scope="col">Proyek</th><th scope="col">Layanan</th><th scope="col">Lokasi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody id="records"></tbody></table></div><div id="list-empty"></div><div class="table-footer"><span id="record-count">0 proyek</span></div></section></main><footer class="app-footer">PT Karya Wijaya Perkasa <span>·</span> Admin</footer></div><div class="toast" role="status" aria-live="polite" hidden></div><dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog><noscript><div class="no-js">Aktifkan JavaScript untuk menggunakan pratinjau admin.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/admin/setup.html b/admin/setup.html
+new file mode 100644
+index 0000000..58aeed4
+--- /dev/null
++++ b/admin/setup.html
+@@ -0,0 +1,2 @@
++<!doctype html>
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#055fae"><title>Penyiapan | Admin KWP</title><link rel="icon" href="assets/images/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/admin.css"><script src="../assets/js/data.js" defer></script><script src="assets/js/import.js" defer></script><script src="assets/js/store.js" defer></script><script src="assets/js/admin.js" defer></script></head><body data-page="setup"><a class="skip" href="#main">Lewati navigasi</a><main id="main" class="login-layout"><section class="login-visual" aria-label="PT Karya Wijaya Perkasa"><img class="login-photo" src="assets/images/login-cover.webp" alt="Konstruksi gedung dan tower crane"><div class="login-shade"></div><div class="login-brand"><img src="assets/images/kwp-logo-primary-white-text.png" alt="Karya Wijaya Perkasa" width="254" height="140"></div><div class="login-message"><h1>Satu pintu untuk<br>layanan terpadu.</h1><div class="gradient-line"></div></div><p class="login-tagline">Perencanaan Teknis, Konstruksi &amp; Pengadaan</p></section><section class="login-panel"><div class="login-form-wrap"><span class="section-tag">ADMIN KWP</span><h2>Siapkan akun admin</h2><p class="login-intro">Buat akun pengelola pertama untuk website KWP.</p><div class="login-rule"></div><form id="login-form"><label for="nama-admin">Nama admin</label><input id="nama-admin" autocomplete="name" maxlength="120" required><label for="setup-key">Kode penyiapan</label><input id="setup-key" type="password" autocomplete="off" required><label for="email">Email</label><input id="email" name="email" type="email" placeholder="Email admin" autocomplete="username" required><label for="password">Kata sandi</label><div class="password-wrap"><input id="password" minlength="14" maxlength="128" name="password" type="password" placeholder="Masukkan kata sandi" autocomplete="new-password" required><button class="icon-btn" type="button" id="toggle-password" aria-label="Tampilkan kata sandi" aria-pressed="false"><span data-icon="eye"></span></button></div><label for="password-confirm">Ulangi kata sandi</label><input id="password-confirm" type="password" autocomplete="new-password" minlength="14" maxlength="128" required><p class="field-help">Gunakan kata sandi minimal 14 karakter. Lima layanan dan dua dokumentasi proyek beserta foto dari paket website ikut dipindahkan saat penyiapan.</p><p id="login-error" class="field-error" role="alert" hidden></p><button class="button login-submit" type="submit">Buat akun admin</button></form><a class="back-website" href="login.html">Kembali ke login</a><a class="back-website" href="../index.html">Kembali ke website</a><p class="access-note">Akses khusus pengelola PT Karya Wijaya Perkasa.</p><footer>© 2026 PT Karya Wijaya Perkasa</footer></div></section></main><noscript><div class="no-js">Aktifkan JavaScript untuk membuka dashboard.</div></noscript></body></html>
+\ No newline at end of file
+diff --git a/assets/js/cms.js b/assets/js/cms.js
+new file mode 100644
+index 0000000..25aa910
+--- /dev/null
++++ b/assets/js/cms.js
+@@ -0,0 +1,41 @@
++/* Load published D1 content before initializing existing navigation and motion. */
++(() => {
++ 'use strict';
++ const original=window.KWP_DATA;
++ const iconMap={layers:'box',map:'scan-line',building:'building-2',helmet:'hard-hat',file:'file-check-2',shield:'shield-check',tool:'hammer'};
++ const iconNames=new Set(['scan-line','box','drafting-compass','file-check-2','building-2','route','hammer','ruler','panels-top-left','trees','paint-roller','key-round','network','zap','pipette','wind','clipboard-check','hard-hat','chart-no-axes-combined','shield-check']);
++ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
++ const safePhoto=path=>typeof path==='string'&&(/^(\/assets\/images\/[a-zA-Z0-9_.-]+\.(webp|png|jpg|jpeg)|\/api\/media\/[a-f0-9-]+\.(webp|png|jpg))$/.test(path)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(path))?path:'';
++ function imageTag(path,caption=''){return `<img class="service-background-image" src="${esc(safePhoto(path))}" alt="${esc(caption)}" loading="lazy" decoding="async">`;}
++ function unavailable(){
++  window.KWP_DATA={...original,services:[],projects:[],cms:true,backendUnavailable:true};
++  const section=document.querySelector('#layanan');if(section)section.innerHTML='<div class="empty-project"><h2>Informasi layanan belum dapat dimuat</h2><p>Silakan coba kembali atau hubungi tim KWP.</p></div>';
++  const picker=document.querySelector('.project-picker');if(picker)picker.replaceChildren();
++  const placeholder=document.querySelector('.placeholder-note');if(placeholder)placeholder.hidden=true;
++ }
++ window.KWP_CMS_READY=(async()=>{
++  if(!/^https?:$/.test(location.protocol))return;
++  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
++  try{
++   const response=await fetch('/api/public/content',{cache:'no-store',signal:controller.signal});if(!response.ok){unavailable();return;}
++   const content=await response.json();if(!content.configured)return;
++   if(!Array.isArray(content.layanan)||!Array.isArray(content.proyek)){unavailable();return;}
++   const services=content.layanan.map(row=>({id:String(row.id),label:row.nama,title:row.judul,support:row.deskripsi,photos:row.foto.map(f=>f.path).filter(safePhoto),project:content.proyek.find(p=>String(p.layanan_id)===String(row.id))?.id||null,cards:row.rincian.map(r=>{const icon=iconMap[r.icon]||r.icon;return [iconNames.has(icon)?icon:'box',r.judul,r.deskripsi];})}));
++   const projects=content.proyek.map(row=>({id:String(row.id),service:String(row.layanan_id),title:row.nama,subtitle:row.deskripsi,status:'',name:row.nama,location:row.lokasi||'Belum diisi',client:row.klien||'Belum diisi',date:row.periode||'Belum diisi',role:row.peran_kwp||'Belum diisi',photos:row.foto.filter(f=>safePhoto(f.path)).map(f=>[f.path,f.caption||row.nama])}));
++   const aliases={};original.services.forEach(old=>{const match=services.find(s=>s.label===old.label);if(match)aliases[old.id]=match.id;});
++   const projectAliases={};original.projects.forEach(old=>{const match=projects.find(p=>p.service===aliases[old.service]);if(match)projectAliases[old.id]=match.id;});
++   window.KWP_DATA={...original,services,projects,aliases,projectAliases,cms:true};
++   const section=document.querySelector('#layanan');
++   if(section){
++    const tablist=section.querySelector('.service-tabs'),stage=section.querySelector('.service-stage');
++    tablist.style.gridTemplateColumns=`repeat(${Math.min(5,Math.max(1,services.length))},minmax(0,1fr))`;
++    tablist.innerHTML=services.map((s,i)=>`<button class="service-tab" id="tab-${esc(s.id)}" role="tab" aria-controls="panel-${esc(s.id)}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" type="button" data-category="${esc(s.id)}">${esc(s.label)}</button>`).join('');tablist.hidden=!services.length;
++    stage.innerHTML=services.length?services.map((s,i)=>`<section class="service-panel" id="panel-${esc(s.id)}" role="tabpanel" aria-labelledby="tab-${esc(s.id)}" tabindex="0" ${i?'hidden':''}><div class="service-background ${s.photos.length<2?'one-photo':''}" aria-hidden="true">${s.photos.slice(0,2).map(p=>imageTag(p)).join('')}</div><div class="service-shade"></div><div class="service-content"><div class="service-heading"><div><div class="service-heading-row"><span class="section-tag">LAYANAN ${i+1}</span><p>${esc(s.label)}</p></div><h2>${esc(s.title)}</h2><div class="service-support">${esc(s.support)}</div></div><img class="service-logo" src="assets/logos/kwp-logo-primary-white-text.png" alt="Karya Wijaya Perkasa" width="120" height="70"></div><div class="service-cards">${s.cards.map(item=>`<article class="service-card accent-left"><img class="icon" src="assets/icons/${item[0]}.svg" alt="" aria-hidden="true" width="32" height="32"><div><h3>${esc(item[1])}</h3><p>${esc(item[2])}</p></div></article>`).join('')}</div><div class="sheet-footnote">PT. Karya Wijaya Perkasa <span>·</span> Integrated Engineering, Construction &amp; Procurement (with polaruang.studio)</div></div></section>`).join(''):'<div class="empty-project"><h2>Layanan sedang diperbarui</h2><p>Silakan hubungi tim KWP untuk kebutuhan proyek Anda.</p></div>';
++    document.querySelectorAll('[data-select-service]').forEach(link=>{const mapped=aliases[link.dataset.selectService];if(mapped)link.dataset.selectService=mapped;else link.removeAttribute('data-select-service');});
++   }
++   const picker=document.querySelector('.project-picker');if(picker)picker.innerHTML=projects.map(p=>`<a href="detail-proyek.html?id=${encodeURIComponent(p.id)}">${esc(p.title)}</a>`).join('');
++   const placeholder=document.querySelector('.placeholder-note');if(placeholder)placeholder.hidden=true;
++  }catch{unavailable();}
++  finally{clearTimeout(timer);}
++ })();
++})();
+diff --git a/assets/js/detail.js b/assets/js/detail.js
+index 20e081d..d024ac0 100644
+--- a/assets/js/detail.js
++++ b/assets/js/detail.js
+@@ -1,23 +1,27 @@
+-(() => {
++(async () => {
+   'use strict';
++  await window.KWP_CMS_READY;
+   const data = window.KWP_DATA;
+-  const id = new URLSearchParams(location.search).get('id') || 'survei-lapangan';
+-  const project = data.projects.find(item => item.id === id);
++  const query = new URLSearchParams(location.search);
++  const requestedId = query.get('id');
++  const requestedService = data.aliases?.[query.get('layanan')] || query.get('layanan') || (!data.projectAliases?.[requestedId] && data.aliases?.[requestedId]);
++  const id = requestedService ? null : data.projectAliases?.[requestedId] || requestedId || data.projects[0]?.id;
++  const project = requestedService ? null : data.projects.find(item => item.id === id);
+   const body = document.querySelector('#project-body');
+   const title = document.querySelector('#project-title');
+   const subtitle = document.querySelector('#project-subtitle');
+   const back = document.querySelector('#back-service');
+   if (!project) {
+-    title.textContent = 'Dokumentasi Belum Tersedia';
+-    subtitle.textContent = 'Pilih dokumentasi yang tersedia atau kembali ke layanan KWP.';
++    title.textContent = data.backendUnavailable ? 'Dokumentasi belum dapat dimuat' : 'Dokumentasi Belum Tersedia';
++    subtitle.textContent = data.backendUnavailable ? 'Silakan coba kembali atau hubungi tim KWP.' : 'Pilih dokumentasi yang tersedia atau kembali ke layanan KWP.';
+     const box = document.createElement('div');
+     box.className = 'empty-project';
+     const heading = document.createElement('h2');
+-    heading.textContent = 'Data proyek belum tersedia';
++    heading.textContent = data.backendUnavailable ? 'Koneksi data belum tersedia' : 'Data proyek belum tersedia';
+     const text = document.createElement('p');
+-    text.textContent = 'Belum ada dokumentasi untuk pilihan ini.';
++    text.textContent = data.backendUnavailable ? 'Dokumentasi akan tampil kembali setelah koneksi pulih.' : 'Belum ada dokumentasi untuk pilihan ini.';
+     box.append(heading, text); body.replaceChildren(box);
+-    const service = data.services.find(item => item.id === id);
++    const service = data.services.find(item => item.id === (requestedService || id));
+     if (service) back.href = `layanan.html?kategori=${encodeURIComponent(service.id)}`;
+     document.title = 'Dokumentasi Belum Tersedia | KWP';
+     return;
+@@ -35,13 +39,13 @@
+     const row = document.createElement('div');
+     const dt = document.createElement('dt');dt.textContent = label;
+     const dd = document.createElement('dd');dd.textContent = value;
+-    row.append(dt,dd);metadata.append(row);
++    if(value){row.append(dt,dd);metadata.append(row);}
+   });
+   const gallery = document.createElement('div');gallery.className = 'project-gallery';
+   project.photos.forEach(([imageId,caption]) => {
+     const figure = document.createElement('figure');
+     const image = document.createElement('img');
+-    image.src = `assets/images/${imageId}.webp`;image.alt = caption;image.loading = 'lazy';image.decoding = 'async';
++    image.src = data.cms ? imageId : `assets/images/${imageId}.webp`;image.alt = caption;image.loading = 'lazy';image.decoding = 'async';
+     const label = document.createElement('figcaption');label.textContent = caption;
+     figure.append(image,label);gallery.append(figure);
+   });
+diff --git a/assets/js/main.js b/assets/js/main.js
+index 45561b9..4c8633b 100644
+--- a/assets/js/main.js
++++ b/assets/js/main.js
+@@ -1,6 +1,7 @@
+ /* Script klasik agar tetap berjalan saat index.html dibuka langsung. */
+-(() => {
++(async () => {
+   'use strict';
++  await window.KWP_CMS_READY;
+   const data = window.KWP_DATA;
+   const tabs = [...document.querySelectorAll('[data-category]')];
+   const panels = [...document.querySelectorAll('.service-panel')];
+@@ -75,7 +76,7 @@
+     const service = data.services.find(item => item.id === id);
+     const projectLink = document.querySelector('[data-nav="proyek"]');
+     if (projectLink && service) {
+-      projectLink.href = `detail-proyek.html?id=${encodeURIComponent(service.project || service.id)}`;
++      projectLink.href = service.project ? `detail-proyek.html?id=${encodeURIComponent(service.project)}` : `detail-proyek.html?layanan=${encodeURIComponent(service.id)}`;
+     }
+     if (options.updateURL) {
+       const url = new URL(location.href);
+@@ -107,7 +108,8 @@
+       }
+     });
+   });
+-  activateService(new URLSearchParams(location.search).get('kategori') || 'survei');
++  const requestedService=new URLSearchParams(location.search).get('kategori');
++  activateService(data.aliases?.[requestedService] || (validServices.has(requestedService)?requestedService:data.services[0]?.id));
+ 
+   const contactNumber = () => {
+     let number = String(data.config.whatsappNumber || '').replace(/[\s()+.-]/g, '');
+diff --git a/assets/js/motion.js b/assets/js/motion.js
+index f945e53..14cb158 100644
+--- a/assets/js/motion.js
++++ b/assets/js/motion.js
+@@ -1,6 +1,7 @@
+ /* Animasi sesuai storyboard ACC. HTML tetap terbaca tanpa JavaScript. */
+-(() => {
++(async () => {
+   'use strict';
++  await window.KWP_CMS_READY;
+   const desktop = matchMedia('(min-width: 981px)');
+   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+   const ease = 'cubic-bezier(.22,1,.36,1)';
+diff --git a/database/schema.sql b/database/schema.sql
+new file mode 100644
+index 0000000..18c15c9
+--- /dev/null
++++ b/database/schema.sql
+@@ -0,0 +1,35 @@
++PRAGMA foreign_keys = ON;
++
++CREATE TABLE IF NOT EXISTS users (
++  id INTEGER PRIMARY KEY,
++  nama TEXT NOT NULL CHECK(length(trim(nama)) BETWEEN 1 AND 120),
++  email TEXT NOT NULL COLLATE NOCASE UNIQUE,
++  password_hash TEXT NOT NULL
++);
++
++CREATE TABLE IF NOT EXISTS layanan (
++  id INTEGER PRIMARY KEY,
++  nama TEXT NOT NULL CHECK(length(trim(nama)) BETWEEN 1 AND 240),
++  judul TEXT NOT NULL CHECK(length(trim(judul)) BETWEEN 1 AND 240),
++  deskripsi TEXT NOT NULL DEFAULT '',
++  rincian TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(rincian) AND json_type(rincian) = 'array'),
++  foto TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(foto) AND json_type(foto) = 'array'),
++  urutan INTEGER NOT NULL DEFAULT 1 CHECK(urutan BETWEEN 1 AND 999),
++  aktif INTEGER NOT NULL DEFAULT 1 CHECK(aktif IN (0, 1))
++);
++
++CREATE TABLE IF NOT EXISTS proyek (
++  id INTEGER PRIMARY KEY,
++  layanan_id INTEGER NOT NULL REFERENCES layanan(id) ON DELETE RESTRICT ON UPDATE CASCADE,
++  nama TEXT NOT NULL CHECK(length(trim(nama)) BETWEEN 1 AND 240),
++  deskripsi TEXT NOT NULL DEFAULT '',
++  lokasi TEXT NOT NULL DEFAULT '',
++  klien TEXT NOT NULL DEFAULT '',
++  periode TEXT NOT NULL DEFAULT '',
++  peran_kwp TEXT NOT NULL DEFAULT '',
++  foto TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(foto) AND json_type(foto) = 'array'),
++  aktif INTEGER NOT NULL DEFAULT 1 CHECK(aktif IN (0, 1))
++);
++
++CREATE INDEX IF NOT EXISTS idx_proyek_layanan ON proyek(layanan_id);
++CREATE INDEX IF NOT EXISTS idx_layanan_tampilan ON layanan(aktif, urutan, id);
+diff --git a/database/source-photo-audit.json b/database/source-photo-audit.json
+new file mode 100644
+index 0000000..f277770
+--- /dev/null
++++ b/database/source-photo-audit.json
+@@ -0,0 +1,99 @@
++{
++  "source_archive": "KWP_Website_Final_V3_Semua_Animasi.zip",
++  "services": 5,
++  "projects": 2,
++  "photo_references": 17,
++  "unique_photos": 15,
++  "photos": [
++    {
++      "file": "e04.webp",
++      "bytes": 323584,
++      "sha256": "a0a362206478b9159324d86ebd147a35464acec3bfc626c3de529de4ef222470",
++      "matches_final_zip": true
++    },
++    {
++      "file": "e06.webp",
++      "bytes": 689098,
++      "sha256": "174924dc218052038647f0a214ab8b9fc29d79ed952aae2e9ed596ca74221eba",
++      "matches_final_zip": true
++    },
++    {
++      "file": "e07.webp",
++      "bytes": 136804,
++      "sha256": "b40e253e82df120b38194aefe2bd07ceb96ae03ecfa4f51fe4912daa80e5be32",
++      "matches_final_zip": true
++    },
++    {
++      "file": "e08.webp",
++      "bytes": 175168,
++      "sha256": "1cd4286b005d0cf6521aaed47076fa244f0fc165f9c6726f25bf7cf47bb50f64",
++      "matches_final_zip": true
++    },
++    {
++      "file": "e09.webp",
++      "bytes": 157210,
++      "sha256": "7a2005429613290cc5dfa17a853ba1d96243aa7377a72cc566337151b0cebc74",
++      "matches_final_zip": true
++    },
++    {
++      "file": "e10.webp",
++      "bytes": 405532,
++      "sha256": "837ade7fcca968cea04750d0cffc220cbc89e6f02a1a7ded9eb69d2525e71916",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i01.webp",
++      "bytes": 550434,
++      "sha256": "87dc07dcf7ba92084634af79eaf9e6f396c8371265aa6b8630ddf1b35c5d7895",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i02.webp",
++      "bytes": 412028,
++      "sha256": "6cdb647c40ef45b42af14857f9818833886bd54d40fa86d1bbe379191f67d590",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i03.webp",
++      "bytes": 157642,
++      "sha256": "c2564c1b187ee74d09099cbe86c619e42c914a63fe4b83c568d61be35f50a673",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i04.webp",
++      "bytes": 124300,
++      "sha256": "35aa4590e75bf1c6a4ea2edaa7871defe32bc0dee19f06660d43c86c7a270a72",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i06.webp",
++      "bytes": 228228,
++      "sha256": "dc3aa01997f621b01f71c048503f5b85144f414a523cdfc35a140cd9738a632c",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i07.webp",
++      "bytes": 214546,
++      "sha256": "bbc63e89769758503b03bb2fc6d3e49a98d9b7c6c84d230397ac6111cd78e13e",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i09.webp",
++      "bytes": 406894,
++      "sha256": "004c5baa5b92ae727c61f04026fcb963e62a1b2f70054556c126b11f8782c276",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i10.webp",
++      "bytes": 445808,
++      "sha256": "4cf446767baddcddb1159d151c6ac9a8a7ff8fa48c74dd698711234b096819ab",
++      "matches_final_zip": true
++    },
++    {
++      "file": "i11.webp",
++      "bytes": 212928,
++      "sha256": "e0787fba87c0eeff59065ac0658eba9a9987c16aab31a01c0fea138f9ad759f5",
++      "matches_final_zip": true
++    }
++  ]
++}
+\ No newline at end of file
+diff --git a/detail-proyek.html b/detail-proyek.html
+index 6ae66b1..fdce091 100644
+--- a/detail-proyek.html
++++ b/detail-proyek.html
+@@ -1,5 +1,5 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dokumentasi pekerjaan survei, pemetaan, dan konstruksi yang tersedia untuk peninjauan."><meta name="theme-color" content="#055FAE"><title>Dokumentasi Proyek | PT. Karya Wijaya Perkasa</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script><script src="assets/js/detail.js" defer></script></head><body id="top" data-page="project"><a class="skip-link" href="#main">Lewati navigasi</a>
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Dokumentasi pekerjaan survei, pemetaan, dan konstruksi yang tersedia untuk peninjauan."><meta name="theme-color" content="#055FAE"><title>Dokumentasi Proyek | PT. Karya Wijaya Perkasa</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/cms.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script><script src="assets/js/detail.js" defer></script></head><body id="top" data-page="project"><a class="skip-link" href="#main">Lewati navigasi</a>
+ <header class="site-header"><div class="nav-inner">
+  <a class="brand" href="index.html#beranda" aria-label="KWP, kembali ke beranda"><img src="assets/logos/kwp-logo-horizontal-color.png" alt="Karya Wijaya Perkasa" width="238" height="45"></a>
+  <button class="nav-orb" type="button" aria-label="Buka navigasi" aria-expanded="false" aria-controls="site-nav" hidden><img src="assets/logos/kwp-symbol-color.png" alt="" width="36" height="44"><span class="orb-menu-hint" aria-hidden="true"></span></button>
+diff --git a/index.html b/index.html
+index 3c2f05b..95f68d8 100644
+--- a/index.html
++++ b/index.html
+@@ -1,5 +1,5 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Solusi terpadu perencanaan teknis, survei, konstruksi, dan pengadaan bersama PT. Karya Wijaya Perkasa dan polaruang.studio."><meta name="theme-color" content="#055FAE"><title>PT. Karya Wijaya Perkasa | Konstruksi & Rekayasa Terpadu</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script></head><body id="top" data-page="home"><a class="skip-link" href="#main">Lewati navigasi</a>
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Solusi terpadu perencanaan teknis, survei, konstruksi, dan pengadaan bersama PT. Karya Wijaya Perkasa dan polaruang.studio."><meta name="theme-color" content="#055FAE"><title>PT. Karya Wijaya Perkasa | Konstruksi & Rekayasa Terpadu</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/cms.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script></head><body id="top" data-page="home"><a class="skip-link" href="#main">Lewati navigasi</a>
+ <header class="site-header"><div class="nav-inner">
+  <a class="brand" href="#beranda" aria-label="KWP, kembali ke beranda"><img src="assets/logos/kwp-logo-horizontal-color.png" alt="Karya Wijaya Perkasa" width="238" height="45"></a>
+  <button class="nav-orb" type="button" aria-label="Buka navigasi" aria-expanded="false" aria-controls="site-nav" hidden><img src="assets/logos/kwp-symbol-color.png" alt="" width="36" height="44"><span class="orb-menu-hint" aria-hidden="true"></span></button>
+diff --git a/layanan.html b/layanan.html
+index 2f3aa3e..6c49771 100644
+--- a/layanan.html
++++ b/layanan.html
+@@ -1,5 +1,5 @@
+ <!doctype html>
+-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Lima kategori layanan KWP: perencanaan dan survei, konstruksi, arsitektural, MEP, serta manajemen proyek."><meta name="theme-color" content="#055FAE"><title>Layanan | PT. Karya Wijaya Perkasa</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script></head><body id="top" data-page="services"><a class="skip-link" href="#main">Lewati navigasi</a>
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Lima kategori layanan KWP: perencanaan dan survei, konstruksi, arsitektural, MEP, serta manajemen proyek."><meta name="theme-color" content="#055FAE"><title>Layanan | PT. Karya Wijaya Perkasa</title><link rel="icon" href="assets/logos/kwp-symbol-color.png"><link rel="preload" href="assets/fonts/InterTight-Variable.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="assets/css/style.css"><script src="assets/js/data.js" defer></script><script src="assets/js/cms.js" defer></script><script src="assets/js/main.js" defer></script><script src="assets/js/motion.js" defer></script></head><body id="top" data-page="services"><a class="skip-link" href="#main">Lewati navigasi</a>
+ <header class="site-header"><div class="nav-inner">
+  <a class="brand" href="index.html#beranda" aria-label="KWP, kembali ke beranda"><img src="assets/logos/kwp-logo-horizontal-color.png" alt="Karya Wijaya Perkasa" width="238" height="45"></a>
+  <button class="nav-orb" type="button" aria-label="Buka navigasi" aria-expanded="false" aria-controls="site-nav" hidden><img src="assets/logos/kwp-symbol-color.png" alt="" width="36" height="44"><span class="orb-menu-hint" aria-hidden="true"></span></button>
+diff --git a/tests/backend.test.mjs b/tests/backend.test.mjs
+new file mode 100644
+index 0000000..74242a5
+--- /dev/null
++++ b/tests/backend.test.mjs
+@@ -0,0 +1,42 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import { DatabaseSync } from 'node:sqlite';
++const source=fs.readFileSync(new URL('../_worker.js',import.meta.url),'utf8');
++const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
++const schema=fs.readFileSync(new URL('../database/schema.sql',import.meta.url),'utf8');
++function setup(){
++ const sqlite=new DatabaseSync(':memory:');sqlite.exec(schema);
++ const DB={prepare(sql){return {bind(...args){return {async all(){return {results:sqlite.prepare(sql).all(...args)};},async first(){return sqlite.prepare(sql).get(...args)||null;},async run(){const result=sqlite.prepare(sql).run(...args);return {meta:{changes:Number(result.changes),last_row_id:Number(result.lastInsertRowid)}};}};}};}};
++ const env={DB,SESSION_SECRET:'local-test-only-'+crypto.randomUUID(),SETUP_TOKEN:'local-test-setup-token',ASSETS:{fetch:async()=>new Response('<h1>Local test</h1>',{headers:{'Content-Type':'text/html'}})}};
++ const pending=[];
++ async function request(path,{method='GET',data,cookie,origin='https://kwp.example',headers={},bytes}={}){const h={...headers};if(method!=='GET')h.Origin=origin;if(data!==undefined)h['Content-Type']='application/json';if(cookie)h.Cookie=cookie;return worker.fetch(new Request('https://kwp.example'+path,{method,headers:h,body:data!==undefined?JSON.stringify(data):bytes}),env,{waitUntil:p=>pending.push(p)});}
++ return {sqlite,env,request,pending};
++}
++const admin={nama:'Pengelola Uji',email:'admin@example.invalid',password:'hanya-kata-sandi-pengujian',setupKey:'local-test-setup-token'};
++async function initialized(){const app=setup();const response=await app.request('/api/auth/setup',{method:'POST',data:admin});assert.equal(response.status,201);const cookie=response.headers.get('Set-Cookie').split(';')[0];return {...app,cookie};}
++const service={nama:'Survei',judul:'Pra-Konstruksi',deskripsi:'Layanan survei',urutan:1,aktif:true,rincian:[{icon:'map',judul:'Pemetaan',deskripsi:'Pengukuran lahan'}],foto:[]};
++const project={nama:'Proyek uji',deskripsi:'Deskripsi uji',lokasi:'Lokasi uji',klien:'Klien uji',periode:'2026',peran_kwp:'Survei',foto:[],aktif:true};
++
++test('schema has exactly three business tables and starts empty',async()=>{const app=setup();assert.deepEqual(app.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r=>r.name),['layanan','proyek','users']);const status=await (await app.request('/api/status')).json();assert.equal(status.initialized,false);assert.equal(status.setupEnabled,true);});
++test('database binding and signing key are required',async()=>{const app=setup();delete app.env.DB;assert.equal((await app.request('/api/status')).status,503);});
++test('setup rejects a wrong claim key and short password',async()=>{const app=setup();assert.equal((await app.request('/api/auth/setup',{method:'POST',data:{...admin,setupKey:'wrong'}})).status,403);assert.equal((await app.request('/api/auth/setup',{method:'POST',data:{...admin,password:'short'}})).status,400);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM users').get().n,0);});
++test('bootstrap creates one user, hashes password, and sets secure HttpOnly cookie',async()=>{const app=setup();const res=await app.request('/api/auth/setup',{method:'POST',data:admin});assert.equal(res.status,201);const cookie=res.headers.get('Set-Cookie');for(const attribute of ['HttpOnly','Secure','SameSite=Strict','Path=/','Max-Age=28800'])assert.ok(cookie.includes(attribute));const row=app.sqlite.prepare('SELECT * FROM users').get();assert.ok(row.password_hash.startsWith('pbkdf2-sha256$100000$'));assert.ok(!row.password_hash.includes(admin.password));assert.equal((await res.json()).user.email,admin.email);});
++test('bootstrap cannot create a second account',async()=>{const app=await initialized();assert.equal((await app.request('/api/auth/setup',{method:'POST',data:{...admin,email:'other@example.invalid'}})).status,409);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM users').get().n,1);});
++test('unsafe cross-origin requests are denied before writes',async()=>{const app=await initialized();const res=await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,origin:'https://other.example',data:service});assert.equal(res.status,403);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,0);});
++test('admin HTML redirects and APIs deny access without a valid session',async()=>{const app=await initialized();assert.equal((await app.request('/admin/dashboard.html')).status,303);assert.equal((await app.request('/api/admin/data')).status,401);assert.equal((await app.request('/api/admin/layanan',{method:'POST',data:service})).status,401);});
++test('valid login works and incorrect credentials have the same generic response',async()=>{const app=await initialized();const bad=await app.request('/api/auth/login',{method:'POST',data:{email:admin.email,password:'wrong'}});assert.equal(bad.status,401);const missing=await app.request('/api/auth/login',{method:'POST',data:{email:'missing@example.invalid',password:'wrong'}});assert.equal((await bad.json()).error,(await missing.json()).error);const good=await app.request('/api/auth/login',{method:'POST',data:{email:admin.email.toUpperCase(),password:admin.password}});assert.equal(good.status,200);assert.ok(good.headers.get('Set-Cookie'));});
++test('tampered session signatures are rejected',async()=>{const app=await initialized();const parts=app.cookie.split('.');const last=parts[1].slice(-1);const cookie=parts[0]+'.'+parts[1].slice(0,-1)+(last==='A'?'B':'A');assert.equal((await app.request('/api/admin/data',{cookie})).status,401);});
++test('changing password hash invalidates an existing session',async()=>{const app=await initialized();app.sqlite.prepare("UPDATE users SET password_hash='invalidated'").run();assert.equal((await app.request('/api/admin/data',{cookie:app.cookie})).status,401);});
++test('admin responses never include password hash and disable caching',async()=>{const app=await initialized();const response=await app.request('/api/admin/data',{cookie:app.cookie});const content=await response.text();assert.ok(!content.includes('password_hash'));assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal((await app.request('/admin/dashboard.html',{cookie:app.cookie})).headers.get('Cache-Control'),'no-store');});
++test('service validation and CRUD use real SQLite prepared statements',async()=>{const app=await initialized();assert.equal((await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:{...service,judul:''}})).status,400);const created=await (await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:service})).json();assert.equal(created.record.id,'1');assert.equal(created.record.rincian[0].judul,'Pemetaan');const edited=await app.request('/api/admin/layanan/1',{method:'PUT',cookie:app.cookie,data:{...service,nama:"Survei ' OR 1=1 --",aktif:false}});assert.equal(edited.status,200);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,1);assert.equal(app.sqlite.prepare('SELECT nama FROM layanan').get().nama,"Survei ' OR 1=1 --");});
++test('project requires an existing service and preserves every agreed field',async()=>{const app=await initialized();assert.equal((await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:'1'}})).status,400);await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:service});const res=await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:'1'}});assert.equal(res.status,201);const record=(await res.json()).record;for(const key of ['nama','deskripsi','lokasi','klien','periode','peran_kwp','aktif'])assert.equal(record[key],project[key]);assert.equal(record.layanan_id,'1');});
++test('FK protection rejects deleting a service with projects',async()=>{const app=await initialized();await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:service});await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:'1'}});assert.equal((await app.request('/api/admin/layanan/1',{method:'DELETE',cookie:app.cookie})).status,409);assert.throws(()=>app.sqlite.prepare('DELETE FROM layanan WHERE id=1').run(),/FOREIGN KEY/);assert.equal((await app.request('/api/admin/proyek/1',{method:'DELETE',cookie:app.cookie})).status,200);assert.equal((await app.request('/api/admin/layanan/1',{method:'DELETE',cookie:app.cookie})).status,200);});
++test('public data excludes inactive services and their projects',async()=>{const app=await initialized();await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:service});await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:'1'}});let content=await (await app.request('/api/public/content')).json();assert.equal(content.layanan.length,1);assert.equal(content.proyek.length,1);await app.request('/api/admin/layanan/1',{method:'PUT',cookie:app.cookie,data:{...service,aktif:false}});content=await (await app.request('/api/public/content')).json();assert.equal(content.configured,true);assert.equal(content.layanan.length,0);assert.equal(content.proyek.length,0);});
++test('upload verifies image bytes and persists inline photo JSON without R2',async()=>{const app=await initialized();const bytes=fs.readFileSync(new URL('../assets/images/e02.webp',import.meta.url));const res=await app.request('/api/admin/upload',{method:'POST',cookie:app.cookie,headers:{'Content-Type':'image/webp'},bytes});assert.equal(res.status,201);const photo=await res.json();assert.ok(photo.path.startsWith('data:image/webp;base64,'));const saved=await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:{...service,foto:[{path:photo.path,caption:'Foto uji'}]}});assert.equal(saved.status,201);assert.equal((await saved.json()).record.foto[0].caption,'Foto uji');const invalid=await app.request('/api/admin/upload',{method:'POST',cookie:app.cookie,headers:{'Content-Type':'image/png'},bytes:Buffer.from('<svg onload=alert(1)>')});assert.equal(invalid.status,415);});
++test('unsafe photo URLs, invalid galleries, invalid order, and oversized text fail',async()=>{const app=await initialized();for(const data of [{...service,foto:[{path:'javascript:alert(1)'}]},{...service,rincian:[] ,urutan:0},{...service,deskripsi:'a'.repeat(6001)},{...service,foto:new Array(13).fill({path:'/assets/images/e02.webp'})}])assert.equal((await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data})).status,400);});
++test('optional R2 media uses opaque keys and preserves content type',async()=>{const app=await initialized();const media=new Map();app.env.MEDIA={put:async(key,value,meta)=>media.set(key,{body:value,httpMetadata:meta.httpMetadata}),get:async key=>media.get(key),delete:async key=>media.delete(key)};const bytes=fs.readFileSync(new URL('../assets/images/e02.webp',import.meta.url));const uploaded=await (await app.request('/api/admin/upload',{method:'POST',cookie:app.cookie,headers:{'Content-Type':'image/webp'},bytes})).json();assert.match(uploaded.path,/^\/api\/media\/[a-f0-9-]+\.webp$/);const image=await app.request(uploaded.path);assert.equal(image.status,200);assert.equal(image.headers.get('Content-Type'),'image/webp');assert.equal((await image.arrayBuffer()).byteLength,bytes.length);});
++test('non-JSON mutations, unknown methods, and unknown record IDs fail safely',async()=>{const app=await initialized();assert.equal((await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,bytes:'not json'})).status,415);assert.equal((await app.request('/api/admin/layanan/999',{method:'DELETE',cookie:app.cookie})).status,404);assert.equal((await app.request('/api/admin/layanan',{cookie:app.cookie})).status,405);});
++test('logout clears the browser session cookie',async()=>{const app=await initialized();const response=await app.request('/api/auth/logout',{method:'POST',cookie:app.cookie});assert.equal(response.status,200);assert.ok(response.headers.get('Set-Cookie').includes('Max-Age=0'));});
++test('development-only SQL and launcher files are not served',async()=>{const app=setup();assert.equal((await app.request('/database/schema.sql')).status,404);assert.equal((await app.request('/admin/buka_admin.py')).status,404);assert.equal((await app.request('/tests/backend.test.mjs')).status,404);});
++test('login throttle caps repeated attempts within a single isolate',async()=>{const app=await initialized();let status;for(let i=0;i<9;i++)status=(await app.request('/api/auth/login',{method:'POST',data:{email:'rate-limit-only@example.invalid',password:'wrong'}})).status;assert.equal(status,429);});
+diff --git a/tests/frontend.test.mjs b/tests/frontend.test.mjs
+new file mode 100644
+index 0000000..df23405
+--- /dev/null
++++ b/tests/frontend.test.mjs
+@@ -0,0 +1,46 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import { DatabaseSync } from 'node:sqlite';
++const {Window}=await import(process.env.KWP_DOM_TEST_MODULE||'happy-dom');
++const root=new URL('../',import.meta.url);
++const read=file=>fs.readFileSync(new URL(file,root),'utf8');
++const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(read('_worker.js')).toString('base64'));
++const tick=()=>new Promise(resolve=>setImmediate(resolve));
++async function app(){
++ const sqlite=new DatabaseSync(':memory:');sqlite.exec(read('database/schema.sql'));
++ const DB={prepare(sql){return{bind(...args){return{all:async()=>({results:sqlite.prepare(sql).all(...args)}),first:async()=>sqlite.prepare(sql).get(...args)||null,run:async()=>{const r=sqlite.prepare(sql).run(...args);return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};}};}};}};
++ const env={DB,SESSION_SECRET:'test-only-'+crypto.randomUUID(),SETUP_TOKEN:'test-only-claim-key',ASSETS:{fetch:async()=>new Response('test')}};
++ let cookie='';const windows=[],pending=new Set();
++ async function request(path,options={}){if(String(path).startsWith('data:'))return fetch(path,options);const h=new Headers(options.headers);h.set('Cookie',cookie);if(options.method&&options.method!=='GET')h.set('Origin','https://kwp.test');const response=await worker.fetch(new Request(new URL(path,'https://kwp.test'),{...options,headers:h}),env,{waitUntil(){}});const c=response.headers.get('set-cookie');if(c)cookie=c.split(';')[0];return response;}
++ async function json(path,data,method='POST'){return request(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
++ async function mount(file,query='',publicPage=false){
++  const w=new Window({url:'https://kwp.test/'+file+query,settings:{disableCSSFileLoading:true,disableJavaScriptFileLoading:true,enableJavaScriptEvaluation:true,suppressInsecureJavaScriptEnvironmentWarning:true}});windows.push(w);
++  w.structuredClone=structuredClone;w.AbortController=AbortController;w.AbortSignal=AbortSignal;w.fetch=(path,options)=>{const p=request(path,options);pending.add(p);p.then(()=>pending.delete(p),()=>pending.delete(p));return p;};
++  w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
++  w.document.write(read(file));
++  if(publicPage){w.matchMedia=()=>({matches:false,addEventListener(){}});delete w.IntersectionObserver;w.eval(read('assets/js/data.js'));w.eval(read('assets/js/cms.js'));await w.KWP_CMS_READY;await w.eval(read('assets/js/main.js'));if(file==='detail-proyek.html')await w.eval(read('assets/js/detail.js'));}
++  else{w.eval(read('admin/assets/js/store.js'));await w.eval(read('admin/assets/js/admin.js'));}
++  return w;
++ }
++ async function flush(){for(let i=0;i<15;i++){await Promise.all([...pending]);await tick();}}
++ async function initialize(){const r=await json('/api/auth/setup',{nama:'Admin Uji',email:'qa@example.invalid',password:'kata-sandi-untuk-pengujian',setupKey:'test-only-claim-key'});assert.equal(r.status,201);}
++ async function close(){await Promise.all(windows.map(w=>w.happyDOM.abort()));sqlite.close();}
++ return{sqlite,request,json,mount,flush,initialize,close};
++}
++const fill=(w,id,value)=>{const field=w.document.getElementById(id);field.value=value;field.dispatchEvent(new w.Event('input',{bubbles:true}));};
++const submit=w=>w.document.querySelector('#record-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
++const service={nama:'Survei',judul:'Pra-Konstruksi',deskripsi:'Layanan uji',urutan:1,rincian:[],foto:[],aktif:true};
++
++test('unauthenticated client redirects to login instead of exposing data',async()=>{const a=await app();try{const w=await a.mount('admin/dashboard.html');assert.equal(w.location.pathname,'/admin/login.html');assert.equal(w.sessionStorage.length,0);}finally{await a.close();}});
++test('dashboard loads empty D1 data without creating seed rows',async()=>{const a=await app();try{await a.initialize();const w=await a.mount('admin/dashboard.html');assert.equal(w.document.querySelector('#stat-services').textContent,'0');assert.equal(w.document.querySelector('#stat-projects').textContent,'0');assert.ok(w.document.querySelector('.topbar-user').textContent.includes('Admin Uji'));assert.equal(a.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,0);}finally{await a.close();}});
++test('service form awaits actual API persistence and supports repeatable details',async()=>{const a=await app();try{await a.initialize();const w=await a.mount('admin/layanan-form.html');fill(w,'nama','Layanan <script>uji</script>');fill(w,'judul','Judul layanan');w.document.querySelector('#add-detail').click();const title=w.document.querySelector('[data-detail-title]');title.value='Rincian pertama';submit(w);await a.flush();assert.match(w.location.href,/layanan.html\?saved=1$/);const row=a.sqlite.prepare('SELECT * FROM layanan').get();assert.equal(row.nama,'Layanan <script>uji</script>');assert.equal(JSON.parse(row.rincian)[0].judul,'Rincian pertama');assert.equal(w.sessionStorage.length,0);}finally{await a.close();}});
++test('project form saves all agreed fields and editing preserves the row ID',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);let w=await a.mount('admin/proyek-form.html');for(const [key,value] of Object.entries({layanan_id:'1',nama:'Proyek uji',deskripsi:'Deskripsi',lokasi:'Lokasi',klien:'Klien',periode:'2026',peran_kwp:'Peran'}))fill(w,key,value);submit(w);await a.flush();assert.match(w.location.href,/proyek.html\?saved=1$/);w=await a.mount('admin/proyek-form.html','?id=1');assert.equal(w.document.querySelector('#peran_kwp').value,'Peran');fill(w,'nama','Proyek revisi');submit(w);await a.flush();const rows=a.sqlite.prepare('SELECT * FROM proyek').all();assert.equal(rows.length,1);assert.equal(rows[0].nama,'Proyek revisi');}finally{await a.close();}});
++test('project cannot be saved until a service exists',async()=>{const a=await app();try{await a.initialize();const w=await a.mount('admin/proyek-form.html');assert.equal(w.document.querySelector('#save-record').disabled,true);assert.match(w.document.querySelector('#form-notice').textContent,/Tambahkan layanan/);}finally{await a.close();}});
++test('list filters, read modal, and deletion work against D1',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);const w=await a.mount('admin/layanan.html');fill(w,'search','missing');assert.match(w.document.querySelector('#list-empty').textContent,/Tidak ada hasil/);fill(w,'search','');w.document.querySelector('[data-view]').click();assert.match(w.document.querySelector('#modal-content').textContent,/Pra-Konstruksi/);w.document.querySelector('[data-close-modal]').click();w.document.querySelector('[data-delete]').click();w.document.querySelector('#confirm-delete').click();await a.flush();assert.equal(a.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,0);assert.match(w.document.querySelector('#list-empty').textContent,/Belum ada layanan/);}finally{await a.close();}});
++test('API failure keeps the form available and displays an actionable error',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);const w=await a.mount('admin/proyek-form.html');fill(w,'layanan_id','1');fill(w,'nama','Proyek uji');a.sqlite.prepare('DELETE FROM layanan').run();submit(w);await a.flush();assert.equal(w.document.querySelector('#save-record').disabled,false);assert.match(w.document.querySelector('.toast').textContent,/layanan tidak ditemukan/);assert.equal(w.document.querySelector('#nama').value,'Proyek uji');}finally{await a.close();}});
++test('public CMS renders saved services, safely escapes markup, and links to projects',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',{...service,nama:'Survei <img src=x>',rincian:[{icon:'map',judul:'Pemetaan',deskripsi:'Pengukuran lahan'}]});await a.json('/api/admin/proyek',{nama:'Dokumentasi uji',deskripsi:'Deskripsi uji',layanan_id:'1',foto:[],aktif:true});const w=await a.mount('index.html','',true);assert.equal(w.KWP_DATA.cms,true);assert.equal(w.document.querySelectorAll('.service-panel').length,1);assert.equal(w.document.querySelector('.service-tab').textContent,'Survei <img src=x>');assert.equal(w.document.querySelectorAll('.service-tab img').length,0);assert.equal(w.document.querySelector('.service-card h3').textContent,'Pemetaan');assert.match(w.document.querySelector('[data-nav="proyek"]').href,/id=1$/);}finally{await a.close();}});
++test('public project page uses persisted metadata and photo paths',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);await a.json('/api/admin/proyek',{nama:'Dokumentasi uji',deskripsi:'Deskripsi uji',lokasi:'Lokasi',klien:'Klien',periode:'2026',peran_kwp:'Pengukuran',layanan_id:'1',foto:[{path:'/assets/images/e02.webp',caption:'Foto lapangan'}],aktif:true});const w=await a.mount('detail-proyek.html','?id=1',true);assert.equal(w.document.querySelector('#project-title').textContent,'Dokumentasi uji');assert.match(w.document.querySelector('.project-metadata').textContent,/Pengukuran/);assert.match(w.document.querySelector('.project-gallery img').src,/\/assets\/images\/e02.webp$/);assert.equal(w.document.querySelector('.placeholder-note').hidden,true);}finally{await a.close();}});
++test('all inactive services show an intentional empty public state',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',{...service,aktif:false});const w=await a.mount('index.html','',true);assert.equal(w.KWP_DATA.services.length,0);assert.match(w.document.querySelector('#layanan').textContent,/sedang diperbarui/);}finally{await a.close();}});
++test('deleting all services never restores old static placeholders after setup',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);await a.json('/api/admin/layanan/1',undefined,'DELETE');const w=await a.mount('index.html','',true);assert.equal(w.KWP_DATA.services.length,0);assert.equal(w.document.querySelectorAll('.service-tab').length,0);}finally{await a.close();}});
++test('service and project ID collisions cannot show documentation for the wrong service',async()=>{const a=await app();try{await a.initialize();await a.json('/api/admin/layanan',service);await a.json('/api/admin/layanan',{...service,nama:'Konstruksi',urutan:2});await a.json('/api/admin/proyek',{nama:'Proyek kategori kedua',layanan_id:'2',foto:[],aktif:true});let w=await a.mount('index.html','?kategori=1',true);assert.match(w.document.querySelector('[data-nav="proyek"]').href,/layanan=1$/);w=await a.mount('detail-proyek.html','?layanan=1',true);assert.equal(w.document.querySelector('#project-title').textContent,'Dokumentasi Belum Tersedia');assert.match(w.document.querySelector('#back-service').href,/kategori=1$/);}finally{await a.close();}});
+diff --git a/tests/import.test.mjs b/tests/import.test.mjs
+new file mode 100644
+index 0000000..e15c741
+--- /dev/null
++++ b/tests/import.test.mjs
+@@ -0,0 +1,20 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import vm from 'node:vm';
++import {createHash} from 'node:crypto';
++import {DatabaseSync} from 'node:sqlite';
++const root=new URL('../',import.meta.url),read=file=>fs.readFileSync(new URL(file,root));
++const dataSource=read('assets/js/data.js').toString();
++const source=JSON.parse(dataSource.slice(dataSource.indexOf('{'),dataSource.lastIndexOf('}')+1));
++const context={window:{}};vm.createContext(context);vm.runInContext(read('admin/assets/js/import.js').toString(),context);
++const records=JSON.parse(JSON.stringify(await context.window.KWPImportExisting.prepare(source,async imageId=>`data:image/webp;base64,${read(`assets/images/${imageId}.webp`).toString('base64')}`)));
++const {default:worker}=await import('data:text/javascript;base64,'+read('_worker.js').toString('base64'));
++function app(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(read('database/schema.sql').toString());const DB={prepare(sql){return{bind(...args){return{all:async()=>({results:sqlite.prepare(sql).all(...args)}),first:async()=>sqlite.prepare(sql).get(...args)||null,run:async()=>{const r=sqlite.prepare(sql).run(...args);return{meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}};}};}};}};const env={DB,SESSION_SECRET:'local-only-secret-'+crypto.randomUUID(),SETUP_TOKEN:'local-only-import-secret'};async function request(payload,path='/api/bootstrap/import'){return worker.fetch(new Request('https://kwp.test'+path,{method:'POST',headers:{Origin:'https://kwp.test','Content-Type':'application/json'},body:JSON.stringify({setupKey:env.SETUP_TOKEN,...payload})}),env,{waitUntil(){}});}return{sqlite,env,request};}
++test('import contains five services, two projects, and the approved full headings',()=>{assert.equal(records.length,7);assert.equal(records.filter(r=>r.kind==='layanan').length,5);assert.equal(records.filter(r=>r.kind==='proyek').length,2);for(let i=0;i<5;i++){assert.equal(records[i].record.nama,source.services[i].label);assert.equal(records[i].record.judul,source.services[i].title);assert.equal(records[i].record.rincian.length,4);}});
++test('all photo bytes remain identical to source files without recompression',()=>{let count=0;const unique=new Set();for(const {record} of records)for(const photo of record.foto){const bytes=Buffer.from(photo.path.split(',')[1],'base64');const original=read('assets/images/'+photo.nama);assert.deepEqual(createHash('sha256').update(bytes).digest(),createHash('sha256').update(original).digest());count++;unique.add(photo.nama);}assert.equal(count,17);assert.equal(unique.size,15);});
++test('each photo group and request stays below D1 and API size limits',()=>{for(const {record} of records){assert.ok(Buffer.byteLength(JSON.stringify(record.foto))<=1800000,record.nama);assert.ok(Buffer.byteLength(JSON.stringify(record))<1900000,record.nama);}});
++test('missing project metadata stays empty and captions remain accurate',()=>{for(let i=0;i<2;i++){const record=records[5+i].record;assert.equal(record.nama,source.projects[i].title);for(const field of ['lokasi','klien','periode','peran_kwp'])assert.equal(record[field],'');record.foto.forEach((photo,j)=>assert.equal(photo.caption,source.projects[i].photos[j][1]));assert.equal(record.layanan_id,i+1);}});
++test('private bootstrap imports real content and binary-equivalent photos into exactly three tables',async()=>{const a=app();try{for(const payload of records){const response=await a.request(payload);assert.equal(response.status,201,JSON.stringify(await response.json()));}assert.equal(a.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,5);assert.equal(a.sqlite.prepare('SELECT count(*) n FROM proyek').get().n,2);assert.equal(a.sqlite.prepare('SELECT count(*) n FROM users').get().n,0);assert.equal(a.sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table'").get().n,3);for(const {kind,record} of records){const stored=a.sqlite.prepare(`SELECT foto FROM ${kind} WHERE id=?`).get(record.id);assert.deepEqual(JSON.parse(stored.foto),record.foto);}}finally{a.sqlite.close();}});
++test('partial imports can resume without duplicate rows or overwriting changed content',async()=>{const a=app();try{assert.equal((await a.request(records[0])).status,201);assert.equal((await a.request(records[0])).status,200);assert.equal(a.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,1);const conflicting={kind:'layanan',record:{...records[0].record,nama:'Isi berbeda'}};assert.equal((await a.request(conflicting)).status,409);assert.equal(a.sqlite.prepare('SELECT nama FROM layanan WHERE id=1').get().nama,records[0].record.nama);}finally{a.sqlite.close();}});
++test('wrong setup codes and imports after account creation are rejected',async()=>{const a=app();try{assert.equal((await a.request({...records[0],setupKey:'wrong'})).status,403);a.sqlite.prepare("INSERT INTO users(nama,email,password_hash) VALUES ('User uji','uji@example.invalid','not-a-real-password')").run();assert.equal((await a.request(records[0])).status,409);assert.equal(a.sqlite.prepare('SELECT count(*) n FROM layanan').get().n,0);}finally{a.sqlite.close();}});

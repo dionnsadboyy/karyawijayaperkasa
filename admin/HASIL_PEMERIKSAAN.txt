@@ -1,23 +1,7 @@
-ADMIN KWP V1 - HASIL PEMERIKSAAN
+KWP ADMIN P1
 
-37 pemeriksaan otomatis lolos: 18 adapter/DOM/statik dan 19 alur form/CRUD.
-Sintaks dua file JavaScript dan helper Python valid.
-Semua referensi aset, tautan lokal di proyek, label form, serta ID elemen diperiksa.
-90 file website publik dibandingkan dengan ZIP V3: tidak ada perubahan.
-
-Browser desktop: layout login/dashboard, login ke dashboard, tampil kosong,
-form proyek tanpa layanan, tambah/urutkan rincian, simpan/lihat/edit layanan,
-pencarian dan filter status berhasil diverifikasi.
-Bug tambah rincian pertama ditemukan dan diperbaiki; uji regresi lulus.
-
-BATAS PEMERIKSAAN
-Browser terputus saat uji file chooser. Pemeriksaan persetujuan otomatis
-menolak akses lanjutan ke pratinjau lokal. Upload dan decoding gambar nyata,
-seluruh alur proyek di browser, serta pengujian viewport responsif belum
-dituntaskan di browser. Galeri, caption, urutan foto, validasi jenis file,
-serta alur CRUD proyek diperiksa dalam simulasi DOM. Pada pengujian foto,
-Image/Canvas memakai stub; hasil ini bukan bukti decoding browser nyata.
-
-Belum ada database, API, autentikasi, deployment, atau penulisan data publik.
-Semua data awal kosong dan adapter pratinjau terpisah dari website publik.
-Rincian hasil ada di folder quality-check.
+Tes alur login, CRUD layanan/proyek, inbox penawaran, status dan hapus
+lolos bersama 68 tes project. Mesin SQLite dan DOM lokal.
+Browser visual serta deployment produksi belum diverifikasi.
+Laporan project: ../quality-check/p1-results.json.
+File admin/quality-check lain merupakan riwayat UI versi sebelumnya.

@@ -1,59 +1,92 @@
-# KWP website dan admin P0
+# KWP website dan admin P1
 
-Project HTML, CSS, dan JavaScript untuk Cloudflare Pages. Backend menggunakan
-`_worker.js` dengan binding D1 `DB`. Mulai dari [BACA_DULU_P0.txt](BACA_DULU_P0.txt)
-untuk memperbarui project yang sudah berjalan.
+HTML, CSS, dan JavaScript dengan Cloudflare Pages Worker `_worker.js` dan D1
+binding `DB`. Petunjuk upgrade: [BACA_DULU_P1.txt](BACA_DULU_P1.txt).
+Tidak memerlukan build, framework, atau instalasi dependency untuk produksi.
+Deploy melalui repository GitHub KWP yang sama.
 
-## Perubahan P0
+## Alur publik
 
-- Hapus baris divisi teknis dan desain pada kontak publik. Materi hubungan
-  internal polaruang.studio pada profil dan layanan dipertahankan.
-- WhatsApp `083865639264`, dinormalisasi menjadi `6283865639264` pada tautan wa.me.
-- Alamat publik saat ini `https://karyawijayaperkasa.pages.dev/`.
-  Domain `.com` baru rencana pemindahan, belum menjadi tautan publik aktif.
-- Tambah satu kolom `layanan.status_legal`, dengan nilai `legal` atau
-  `menunggu izin`. Nilai awal untuk data lama dan baru adalah `menunggu izin`.
-- Admin mengubah status melalui Edit layanan. Status terlihat di daftar,
-  ringkasan detail admin, dan kanan bawah setiap panel layanan publik.
-- Status perizinan tidak mengubah Aktif/Nonaktif. Layanan aktif yang masih
-  menunggu izin tetap tampil dengan badge Menunggu izin.
-- Redaksi menjadi Komitmen Mutu & Ketepatan Waktu, Penerapan Standar K3,
-  dan spesifikasi material sesuai kebutuhan dan standar proyek.
+Beranda menampilkan profil, layanan, dokumentasi proyek, skema kerja sama,
+tahapan kerja, dan kontak. Navbar Proyek menuju `index.html#proyek`.
+Kartu dokumentasi mengarah ke `detail-proyek.html?id=<id D1>`.
+Satu template detail menampilkan foto, deskripsi, dan fakta yang tersedia.
+Foto dibuka melalui dialog dengan navigasi keyboard dan pengembalian fokus.
+Data yang tidak tersedia tidak ditampilkan sebagai klaim atau kotak kosong.
 
-## Database lama
+Tombol Minta penawaran pada layanan menuju formulir di Hubungi Kami dan
+memilihkan kategorinya. Formulir mengirim nama, perusahaan opsional, WhatsApp,
+layanan, lokasi opsional, dan kebutuhan ke server. Pengunjung tidak membuat akun.
+Nomor referensi tampil setelah server mengonfirmasi penyimpanan.
+Formulir tidak menyimpan data pribadi ke localStorage atau sessionStorage.
+Saat jaringan bermasalah, isian tetap berada di halaman untuk diperiksa pengguna.
 
-Jalankan `database/migrations/001_p0_status_legal.sql` sekali sebelum deploy.
-Migrasi menambah tepat satu kolom, mempertahankan seluruh tabel, ID, akun,
-foto, proyek, dan hubungan layanan. Judul K3 bawaan diperbarui hanya jika
-masih sama persis dengan sumber lama. Teks khusus yang sudah diedit admin
-tidak ditimpa.
+## Alur admin
 
-Jangan mengulang ALTER setelah kolom ada. Migrasi bukan reset atau impor data.
-Tidak perlu kembali ke halaman setup, membuat akun baru, atau mengimpor foto.
+Login menggunakan akun lama. Layanan dan proyek tetap mendukung CRUD serta
+aktif/nonaktif. Status perizinan layanan tetap terpisah dari visibilitas.
+Menu Permintaan penawaran mendukung daftar, pencarian, filter status, detail,
+ubah status Baru/Diproses/Selesai, dan hapus dengan konfirmasi.
+Dashboard menghitung permintaan Baru. Data dimuat saat halaman dibuka;
+tombol Muat ulang tersedia di inbox. Tidak ada polling atau notifikasi realtime.
 
-## Database baru
+## Database yang sudah berjalan
 
-Gunakan `database/schema.sql`, hubungkan D1 dengan nama binding `DB`, dan
-isi `SESSION_SECRET` serta `SETUP_TOKEN` melalui pengaturan secret Cloudflare.
-Nilai secret tidak disertakan di project. Jalankan penyiapan akun pertama
-melalui `/admin/setup.html`; impor sumber foto hanya berlaku pada penyiapan
-awal tersebut. Instruksi rinci tersedia pada `admin/README.txt`.
+User sudah mengirim hasil sukses Console D1 untuk migrasi P0 dan pembuatan
+`permintaan_penawaran`. Tidak perlu mengulang ALTER, setup atau impor foto.
+File `database/migrations/002_p1_permintaan_penawaran.sql` memakai schema
+CREATE IF NOT EXISTS yang sama dan aman bila dibutuhkan pada lingkungan lain.
+Database baru menggunakan `database/schema.sql` dengan empat tabel:
+`users`, `layanan`, `proyek`, dan `permintaan_penawaran`.
+Semua hubungan ke layanan memakai foreign key RESTRICT. Layanan yang memiliki
+pesan penawaran disarankan dinonaktifkan untuk menjaga riwayatnya.
 
-## Pengujian
+Foto real lama tetap tersimpan pada JSON foto D1, maksimal 1,8 MB per record.
+Aset statis tetap memakai berkas website asli. R2 melalui binding MEDIA
+masih opsional. Paket tidak mengubah konfigurasi Cloudflare atau data produksi.
 
-Node 24 atau versi yang menyediakan `node:sqlite` dan Web Crypto.
-Untuk pengujian DOM, sediakan happy-dom di lingkungan QA terpisah dan set
-`KWP_DOM_TEST_MODULE` ke file `happy-dom/lib/index.js` bila paket tidak berada
-di node_modules project.
+## API
+
+- `GET /api/public/content`: hanya layanan dan proyek yang dipublikasikan.
+- `POST /api/public/penawaran`: formulir publik, validasi server, hasil referensi saja.
+- `GET /api/admin/data`: layanan, proyek, penawaran dan identitas admin setelah login.
+- `PUT /api/admin/penawaran/:id`: ubah status saja, tidak menimpa pesan asli.
+- `DELETE /api/admin/penawaran/:id`: hapus pesan setelah konfirmasi antarmuka.
+- Endpoint CRUD layanan/proyek, auth dan unggahan tetap tersedia.
+
+Mutasi memeriksa Origin, memakai query parameter, dan membatasi ukuran request.
+Formulir memiliki honeypot serta pembatas lima kiriman/15 menit per IP dalam
+satu isolate Worker. Ini pembatas dasar, bukan anti-spam terdistribusi.
+Cookie sesi tetap Secure/HttpOnly/SameSite Strict. Data penawaran tidak pernah
+masuk endpoint publik. Tidak ada nilai secret atau kredensial produksi di source.
+
+## Konten dan SEO
+
+Hero memperjelas struktur baja, pekerjaan spesialis dan koordinasi perencanaan
+hingga pelaksanaan. Foto proyek memakai dokumentasi yang sudah disediakan.
+Tidak ada penambahan sertifikasi, tahun pengalaman, klien atau hasil terukur
+selain yang diisi berdasarkan bukti. Admin dapat melengkapi lingkup/hasil pada
+deskripsi proyek dan peran KWP pada kolom yang sudah ada.
+
+Title, description, canonical, Open Graph dan Organization memakai domain aktif
+`karyawijayaperkasa.pages.dev`. Metadata detail proyek juga dirender di Worker
+untuk URL ID numerik, tanpa perlu menunggu JavaScript crawler. Proyek tidak
+tersedia mendapat 404 dan noindex. Alias lama tetap diproses di frontend.
+`/sitemap.xml` memuat halaman utama, layanan, dan proyek aktif dengan kategori aktif.
+Admin diberi noindex. Domain .com tidak diaktifkan oleh paket ini.
+
+## Validasi dan batasnya
+
+Jalankan Node 24 atau versi dengan `node:sqlite` dan Web Crypto.
+Tes DOM membutuhkan happy-dom 21.0.4 di lingkungan QA, bukan dependency produksi.
+Jika dipasang terpisah, arahkan KWP_DOM_TEST_MODULE ke `happy-dom/lib/index.js`.
 
 ```sh
 node --test tests/*.test.mjs
 ```
 
-Lihat `quality-check/p0-results.json` untuk hasil dan batas verifikasi P0.
-Laporan lama V1/V3 adalah riwayat versi sebelumnya. File BUKA_WEBSITE.bat,
-admin/BUKA_ADMIN.bat, dan server Python lama hanya untuk pratinjau statis;
-login dan CRUD memerlukan runtime Pages, bukan server statis.
-
-P0 tidak menambah kelola akun admin, dashboard klien, formulir penawaran,
-rekrutmen, atau fitur P1/P2 lainnya.
+Laporan terbaru: `quality-check/p1-results.json`.
+Laporan P0/V1/V3 adalah riwayat, bukan bukti verifikasi P1.
+Tes otomatis memakai Worker dan SQLite lokal serta DOM terisolasi.
+Pemeriksaan visual browser dan pengiriman ke D1 produksi belum dilakukan.
+File BAT/Python lama hanya pratinjau statis dan tidak menyediakan API login/CRUD.

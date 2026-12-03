@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 const read=file=>fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const schema=read('database/schema.sql');
-const legacySchema=schema.split('\n').filter(line=>!line.includes('status_legal TEXT')).join('\n');
+const legacySchema=schema.split('CREATE TABLE IF NOT EXISTS permintaan_penawaran')[0].split('\n').filter(line=>!line.includes('status_legal TEXT')).join('\n');
 const migration=read('database/migrations/001_p0_status_legal.sql');
 
 test('P0 migration adds exactly one column and preserves accounts, projects, photos and IDs',()=>{

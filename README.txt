@@ -1,8 +1,7 @@
-KWP PROJECT FINAL P0
+KWP PROJECT P1
 
-Petunjuk upgrade: BACA_DULU_P0.txt
-Penjelasan project: README.md
-Pengujian P0: quality-check/p0-results.json
-
-Admin dan CRUD memerlukan Cloudflare Pages + D1.
-Buka HTML langsung hanya untuk melihat tampilan statis.
+Mulai dari BACA_DULU_P1.txt.
+Source lengkap, bukan patch git apply. Database lama sudah siap.
+Jangan ulang ALTER P0, setup akun, atau impor foto.
+Rincian kode: README.md. Laporan: quality-check/p1-results.json.
+Login dan simpan data memerlukan Cloudflare Pages + D1.

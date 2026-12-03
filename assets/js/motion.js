@@ -72,6 +72,7 @@
     heading(root);
     $$('.ecosystem-card', root).forEach((el, i) => reveal(el, 'up', .5 + i * .6, 1.2));
     $$('.ecosystem-images img', root).forEach((el, i) => reveal(el, 'wipe-right', .8 + i * .6, 1.6));
+    reveal($('.core-work', root), 'up', 2.6, 1.3);
     footnote(root, 4);
   });
   const services = $('.services');
@@ -81,6 +82,7 @@
       reveal($('.service-background', panel), 'zoom', .3, 1.3);
       reveal($('.service-heading', panel), 'left', .8, 1.4);
       $$('.service-card', panel).forEach((el, i) => reveal(el, 'up', 1.4 + i * .6, 1.1));
+      reveal($('.service-actions', panel), 'up', 3.6, 1);
       footnote(panel, 4);
     });
   });
@@ -115,7 +117,8 @@
     footnote(root, 4.9);
   });
   scope($('.contact'), root => {
-    reveal($('.contact-image', root), 'left', 0, 1.6);
+    reveal($('.contact-image, .contact-visual', root), 'left', 0, 1.6);
+    reveal($('.quote-wrap', root), 'right', .7, 1.4);
     reveal($('.section-tag', root), 'up', .4, 1);
     reveal($('h2', root), 'up', .55, 1.1);
     reveal($('.contact-intro', root), 'up', .75, 1.05);

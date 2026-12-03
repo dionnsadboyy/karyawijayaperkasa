@@ -1,7 +1,24 @@
-P0: untuk database lama yang sudah dipakai, ikuti ../BACA_DULU_P0.txt.
-Jalankan migrasi status_legal sekali; jangan ulang setup akun atau impor foto.
-Status layanan diubah lewat Edit layanan > Status perizinan > Simpan perubahan.
-Pilihan hanya Legal / Menunggu izin; default Menunggu izin, terpisah dari Aktif.
+ADMIN KWP - PETUNJUK P1 UNTUK AKUN YANG SUDAH ADA
+
+Login > Dashboard > Permintaan penawaran.
+Klik Detail untuk membaca kebutuhan, lalu pilih Baru, Diproses, atau Selesai.
+Klik Simpan status. Tombol Buka WhatsApp hanya membuka kontak pemohon;
+tidak mengirim pesan otomatis. Hapus memerlukan konfirmasi.
+Muat ulang mengambil permintaan terbaru dari server.
+
+Layanan dan Proyek tetap dikelola melalui menu masing-masing.
+Foto pertama proyek menjadi sampul dan foto besar pada halaman detail.
+Deskripsi proyek dapat memuat lingkup, proses dan hasil yang didukung bukti.
+Lokasi, klien, periode dan peran yang belum diketahui boleh dikosongkan.
+Status perizinan layanan memiliki dua pilihan: Legal / Menunggu izin.
+Status ini terpisah dari Aktif/Nonaktif.
+
+Database produksi sudah memiliki status_legal dan tabel permintaan_penawaran
+berdasarkan hasil Console D1 yang Anda kirim. Jangan ulang setup atau impor.
+Petunjuk pemasangan source terbaru: ../BACA_DULU_P1.txt.
+
+REFERENSI TEKNIS UNTUK LINGKUNGAN BARU SAJA
+Bagian berikut menjelaskan penyiapan awal. Lewati untuk akun/database lama.
 
 ADMIN KWP - INTEGRASI CLOUDFLARE D1
 
@@ -13,7 +30,8 @@ Konfigurasi produksi dan verifikasi deployment masih harus diselesaikan.
 HALAMAN
 /admin/login.html       Login akun admin.
 /admin/setup.html       Pembuatan akun pertama dengan kode penyiapan privat.
-/admin/dashboard.html   Ringkasan layanan dan proyek.
+/admin/dashboard.html   Ringkasan penawaran baru, layanan dan proyek.
+/admin/penawaran.html    Detail pesan, status tindak lanjut dan hapus.
 /admin/layanan.html      Kelola kategori layanan.
 /admin/proyek.html       Kelola dokumentasi proyek.
 
@@ -22,7 +40,7 @@ KONFIGURASI CLOUDFLARE
 2. Database D1 kwp-db sudah dibuat, ID:
    c2a1a87a-ce14-4eb5-b2ff-f9e7d171cd23
 3. Untuk DATABASE BARU, jalankan database/schema.sql di console D1. Skrip idempoten dan tidak
-   mengisi data contoh. Eksekusi langsung terakhir belum terverifikasi.
+   mengisi data contoh. Database produksi yang sekarang sudah dikonfirmasi oleh pengelola.
 4. Pages > Settings > Bindings: binding DB menuju kwp-db.
 5. Pages > Settings > Variables and Secrets: buat SESSION_SECRET dan
    SETUP_TOKEN sebagai secret acak yang berbeda, masing-masing minimal
@@ -40,7 +58,7 @@ Foto dibaca dari aset WebP website yang sama, tanpa generate atau kompresi
 ulang, lalu disimpan sebagai data gambar pada kolom foto JSON di D1.
 Total 17 penggunaan foto, dari 15 file foto unik untuk layanan/proyek.
 Cover, profil, kemitraan, dan elemen gambar statis tetap memakai berkas
-aset website, sesuai cakupan admin layanan/proyek dan skema tiga tabel.
+aset website, sesuai cakupan admin layanan/proyek dan skema empat tabel.
 Nilai metadata proyek yang masih bertuliskan Belum diisi/dikonfirmasi
 menjadi kolom kosong, bukan dikarang sebagai informasi proyek nyata.
 
@@ -71,7 +89,7 @@ pembatas global lintas semua isolate. Untuk proteksi login dari serangan
 terdistribusi, tambahkan Turnstile atau rate limiting Cloudflare yang sesuai.
 Logout menghapus cookie browser. Token sesi yang disalin sebelumnya tetap
 berlaku sampai habis masa 8 jam, kecuali hash password atau signing secret
-berubah. Tidak ada tabel sesi tambahan pada skema tiga tabel ini.
+berubah. Tidak ada tabel sesi tambahan pada skema empat tabel ini.
 
 PENGUJIAN
 Backend: node --test tests/backend.test.mjs (Node 24+, SQLite bawaan).

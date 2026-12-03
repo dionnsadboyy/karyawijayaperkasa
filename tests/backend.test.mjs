@@ -18,7 +18,7 @@ async function initialized(){const app=setup();const response=await app.request(
 const service={nama:'Survei',judul:'Pra-Konstruksi',deskripsi:'Layanan survei',urutan:1,aktif:true,rincian:[{icon:'map',judul:'Pemetaan',deskripsi:'Pengukuran lahan'}],foto:[]};
 const project={nama:'Proyek uji',deskripsi:'Deskripsi uji',lokasi:'Lokasi uji',klien:'Klien uji',periode:'2026',peran_kwp:'Survei',foto:[],aktif:true};
 
-test('schema has exactly three business tables and starts empty',async()=>{const app=setup();assert.deepEqual(app.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r=>r.name),['layanan','proyek','users']);const status=await (await app.request('/api/status')).json();assert.equal(status.initialized,false);assert.equal(status.setupEnabled,true);});
+test('schema has exactly four business tables and starts empty',async()=>{const app=setup();assert.deepEqual(app.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r=>r.name),['layanan','permintaan_penawaran','proyek','users']);const status=await (await app.request('/api/status')).json();assert.equal(status.initialized,false);assert.equal(status.setupEnabled,true);});
 test('database binding and signing key are required',async()=>{const app=setup();delete app.env.DB;assert.equal((await app.request('/api/status')).status,503);});
 test('setup rejects a wrong claim key and short password',async()=>{const app=setup();assert.equal((await app.request('/api/auth/setup',{method:'POST',data:{...admin,setupKey:'wrong'}})).status,403);assert.equal((await app.request('/api/auth/setup',{method:'POST',data:{...admin,password:'short'}})).status,400);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM users').get().n,0);});
 test('bootstrap creates one user, hashes password, and sets secure HttpOnly cookie',async()=>{const app=setup();const res=await app.request('/api/auth/setup',{method:'POST',data:admin});assert.equal(res.status,201);const cookie=res.headers.get('Set-Cookie');for(const attribute of ['HttpOnly','Secure','SameSite=Strict','Path=/','Max-Age=28800'])assert.ok(cookie.includes(attribute));const row=app.sqlite.prepare('SELECT * FROM users').get();assert.ok(row.password_hash.startsWith('pbkdf2-sha256$100000$'));assert.ok(!row.password_hash.includes(admin.password));assert.equal((await res.json()).user.email,admin.email);});
@@ -64,4 +64,68 @@ test('P0 rejects every legal-status value outside the two agreed choices',async(
   assert.equal(a.sqlite.prepare('SELECT COUNT(*) n FROM layanan').get().n,0);
   assert.equal((await a.request('/api/admin/layanan',{method:'POST',data:{...service,status_legal:'legal'}})).status,401);
  }finally{a.sqlite.close();}
+});
+
+const quote={nama:'Pemohon Uji',perusahaan:'Perusahaan Uji',whatsapp:'0838 6563 9264',layanan_id:'1',lokasi_proyek:'Lokasi uji',deskripsi_kebutuhan:'Kebutuhan pekerjaan struktur.'};
+let testIp=0;
+async function submitQuote(app,data=quote,options={}){return app.request('/api/public/penawaran',{method:'POST',data,headers:{'CF-Connecting-IP':'198.51.100.'+(++testIp),...options.headers},...options});}
+async function withService(){const app=await initialized();await app.request('/api/admin/layanan',{method:'POST',cookie:app.cookie,data:service});return app;}
+test('P1 public quotation creates an inquiry without visitor login and returns only a reference',async()=>{
+ const app=await withService();try{
+  const response=await submitQuote(app,{...quote,status:'selesai',id:999,dibuat_pada:'1900-01-01'});assert.equal(response.status,201);
+  const result=await response.json();assert.deepEqual(result,{ok:true,id:'1'});const row=app.sqlite.prepare('SELECT * FROM permintaan_penawaran').get();
+  assert.equal(row.nama,quote.nama);assert.equal(row.whatsapp,'6283865639264');assert.equal(row.status,'baru');assert.notEqual(row.dibuat_pada,'1900-01-01');assert.equal(row.layanan_id,1);
+  const publicData=await (await app.request('/api/public/content')).text();assert.ok(!publicData.includes(quote.nama));assert.ok(!publicData.includes(quote.whatsapp));assert.ok(!publicData.includes('penawaran'));
+  assert.equal((await app.request('/api/admin/data')).status,401);
+ }finally{app.sqlite.close();}
+});
+test('P1 rejects missing/oversized fields, invalid phone and inactive/missing services before persistence',async()=>{
+ const app=await withService();try{
+  for(const bad of [null,[],{...quote,nama:'  '},{...quote,nama:'a'.repeat(121)},{...quote,whatsapp:'abc1234567890'},{...quote,whatsapp:'123'},{...quote,deskripsi_kebutuhan:' '},{...quote,deskripsi_kebutuhan:'x'.repeat(6001)},{...quote,layanan_id:999},{...quote,website:'bot'},{...quote,perusahaan:'a'.repeat(241)}])assert.equal((await submitQuote(app,bad)).status,400);
+  await app.request('/api/admin/layanan/1',{method:'PUT',cookie:app.cookie,data:{...service,aktif:false}});assert.equal((await submitQuote(app)).status,400);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM permintaan_penawaran').get().n,0);
+ }finally{app.sqlite.close();}
+});
+test('P1 optional quotation fields may be empty and do not require an account',async()=>{
+ const app=await withService();try{const result=await submitQuote(app,{nama:'Tamu',whatsapp:'+62 838-6563-9264',layanan_id:1,deskripsi_kebutuhan:'Survei lahan'});assert.equal(result.status,201);const row=app.sqlite.prepare('SELECT * FROM permintaan_penawaran').get();assert.equal(row.perusahaan,'');assert.equal(row.lokasi_proyek,'');}finally{app.sqlite.close();}
+});
+test('P1 public writes enforce same-origin JSON and bounded request body',async()=>{
+ const app=await withService();try{
+  assert.equal((await submitQuote(app,quote,{origin:'https://attacker.test'})).status,403);
+  assert.equal((await app.request('/api/public/penawaran',{method:'POST',bytes:'plain'})).status,415);
+  assert.equal((await submitQuote(app,{...quote,deskripsi_kebutuhan:'x'.repeat(17000)})).status,413);
+  assert.equal(app.sqlite.prepare('SELECT count(*) n FROM permintaan_penawaran').get().n,0);
+ }finally{app.sqlite.close();}
+});
+test('P1 limits repeated quotation submissions within the Worker isolate',async()=>{
+ const app=await withService();try{const options={headers:{'CF-Connecting-IP':'192.0.2.50'}};for(let i=0;i<5;i++)assert.equal((await submitQuote(app,quote,options)).status,201);assert.equal((await submitQuote(app,quote,options)).status,429);assert.equal(app.sqlite.prepare('SELECT count(*) n FROM permintaan_penawaran').get().n,5);}finally{app.sqlite.close();}
+});
+test('P1 inquiry inbox protects private fields and permits only status changes',async()=>{
+ const app=await withService();try{
+  await submitQuote(app);for(const method of ['PUT','DELETE'])assert.equal((await app.request('/api/admin/penawaran/1',{method,data:{status:'selesai'}})).status,401);
+  const all=await (await app.request('/api/admin/data',{cookie:app.cookie})).json();assert.equal(all.penawaran[0].nama,quote.nama);assert.equal(all.penawaran[0].layanan_nama,service.nama);
+  for(const status of ['diproses','selesai','baru']){const r=await app.request('/api/admin/penawaran/1',{method:'PUT',cookie:app.cookie,data:{status,nama:'tampered'}});assert.equal(r.status,200);assert.equal((await r.json()).record.status,status);}
+  assert.equal(app.sqlite.prepare('SELECT nama FROM permintaan_penawaran').get().nama,quote.nama);
+  assert.equal((await app.request('/api/admin/penawaran/1',{method:'PUT',cookie:app.cookie,data:{status:'arsip'}})).status,400);
+  assert.equal((await app.request('/api/admin/penawaran/999',{method:'DELETE',cookie:app.cookie})).status,404);
+  assert.equal((await app.request('/api/admin/layanan/1',{method:'DELETE',cookie:app.cookie})).status,409);
+  assert.equal((await app.request('/api/admin/penawaran/1',{method:'DELETE',cookie:app.cookie})).status,200);
+  assert.equal((await app.request('/api/admin/layanan/1',{method:'DELETE',cookie:app.cookie})).status,200);
+ }finally{app.sqlite.close();}
+});
+test('P1 sitemap includes only published projects and current pages.dev domain',async()=>{
+ const app=await withService();try{
+  await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:1}});await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,layanan_id:1,aktif:false}});
+  const res=await app.request('/sitemap.xml');assert.equal(res.status,200);assert.match(res.headers.get('content-type'),/application\/xml/);const xml=await res.text();assert.match(xml,/detail-proyek\?id=1/);assert.ok(!xml.includes('?id=2'));assert.ok(!xml.includes('.com'));assert.ok(!xml.includes('/admin'));
+  await app.request('/api/admin/layanan/1',{method:'PUT',cookie:app.cookie,data:{...service,aktif:false}});assert.ok(!(await (await app.request('/sitemap.xml')).text()).includes('detail-proyek'));
+ }finally{app.sqlite.close();}
+});
+
+test('P1 project metadata is rendered on the server for link previews and indexed detail URLs',async()=>{
+ const app=await withService();try{
+  app.env.ASSETS.fetch=async()=>new Response(fs.readFileSync(new URL('../detail-proyek.html',import.meta.url),'utf8'),{headers:{'Content-Type':'text/html'}});
+  await app.request('/api/admin/proyek',{method:'POST',cookie:app.cookie,data:{...project,nama:'Struktur <script>alert(1)</script>',deskripsi:'Lingkup "uji" & dokumentasi',layanan_id:1,foto:[{path:'/assets/images/i07.webp'}]}});
+  let response=await app.request('/detail-proyek?id=1');assert.equal(response.status,200);const html=await response.text();assert.match(html,/<title>Struktur &lt;script&gt;/);assert.ok(!html.includes('<script>alert(1)</script>'));assert.ok(html.includes('content="Lingkup &quot;uji&quot; &amp; dokumentasi"'));assert.ok(html.includes('href="https://karyawijayaperkasa.pages.dev/detail-proyek?id=1"'));assert.ok(html.includes('content="https://karyawijayaperkasa.pages.dev/assets/images/i07.webp"'));
+  response=await app.request('/detail-proyek?id=999');assert.equal(response.status,404);assert.equal(response.headers.get('X-Robots-Tag'),'noindex,follow');
+  await app.request('/api/admin/proyek/1',{method:'PUT',cookie:app.cookie,data:{...project,layanan_id:1,aktif:false}});assert.equal((await app.request('/detail-proyek?id=1')).status,404);
+ }finally{app.sqlite.close();}
 });

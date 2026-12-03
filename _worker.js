@@ -40,7 +40,9 @@ async function currentUser(request,env){
  if(!env.DB||!env.SESSION_SECRET)return null;
  try{const token=(request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);if(!token)return null;
   const pieces=token.split('.');if(pieces.length!==2||pieces[0].length>1000)return null;const [payload,signature]=pieces;
-  if(!equal(await hmac(env.SESSION_SECRET,payload),from64(signature)))return null;
+  if(!/^[A-Za-z0-9_-]+$/.test(payload)||!/^[A-Za-z0-9_-]{43}$/.test(signature))return null;
+  const signatureBytes=from64(signature);
+  if(url64(signatureBytes)!==signature||!equal(await hmac(env.SESSION_SECRET,payload),signatureBytes))return null;
   const claims=JSON.parse(new TextDecoder().decode(from64(payload)));const now=Math.floor(Date.now()/1000);
   if(!Number.isSafeInteger(claims.sub)||!Number.isInteger(claims.exp)||!Number.isInteger(claims.iat)||claims.exp<=now||claims.iat>now+30||claims.exp<=claims.iat||claims.exp-claims.iat>SESSION_SECONDS)return null;
   const user=await one(env,'SELECT id,nama,email,password_hash FROM users WHERE id=?',claims.sub);
@@ -284,6 +286,7 @@ async function api(request,env,ctx,url){
  }
  if(path==='/api/public/lowongan'&&method==='GET')return json({lowongan:await jobs(env,true)});
  if(path==='/api/public/lamaran'&&method==='POST')return await submitApplication(request,env);
+ if(path==='/api/public/statistik/status'&&method==='GET')return json({ok:true,admin_excluded:!!((request.headers.get('cookie')||'').includes(COOKIE+'=')&&await currentUser(request,env))});
  if(path==='/api/public/statistik'&&method==='POST')return await recordStatistic(request,env,ctx);
  const user=await requireUser(request,env);
  const p2=await p2Admin(request,env,url);if(p2)return p2;

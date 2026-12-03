@@ -1,4 +1,4 @@
-(async()=>{
+window.KWP_ADMIN_P2_READY=(async()=>{
  'use strict';await window.KWP_ADMIN_READY;
  const page=document.body.dataset.page,S=window.KWPAdminStore,$=selector=>document.querySelector(selector);
  if(!['dashboard','lowongan','lowongan-form','lamaran','statistik'].includes(page)||location.pathname.endsWith('/login.html'))return;
@@ -15,7 +15,7 @@
  const fields=(values)=>'<dl class="modal-details p2-modal-details">'+values.map(([key,value])=>`<div><dt>${key}</dt><dd>${esc(value||'Tidak diisi')}</dd></div>`).join('')+'</dl>';
  if(page==='statistik'){
   let sequence=0;
-  async function load(){const current=++sequence;$('#statistics-error').hidden=true;$('#statistics-data').setAttribute('aria-busy','true');$('#statistics-refresh').disabled=true;$('#statistics-period').disabled=true;
+  async function load(){const loading=window.KWPLoader?.start({label:'memuat statistik'});const current=++sequence;$('#statistics-error').hidden=true;$('#statistics-data').setAttribute('aria-busy','true');$('#statistics-refresh').disabled=true;$('#statistics-period').disabled=true;
    try{const data=await S.request('/api/admin/statistik?days='+$('#statistics-period').value);if(current!==sequence)return;
     const metrics={'metric-visitors':'pengunjung','metric-views':'tayangan','metric-whatsapp':'whatsapp','metric-inquiries':'penawaran','metric-downloads':'unduh_pdf','metric-applications':'lamaran'};
     for(const [id,key]of Object.entries(metrics))$('#'+id).textContent=new Intl.NumberFormat('id-ID').format(data.overview[key]);
@@ -27,7 +27,7 @@
     $('#statistics-pages').innerHTML=data.pages.length?data.pages.map(row=>{const project=row.halaman==='/detail-proyek'&&S.get('proyek',row.target_id);return `<div class="category-row"><span>${esc(project?.nama||names[row.halaman]||row.halaman)}${row.target_id&&!project?' #'+esc(row.target_id):''}</span><strong>${row.tayangan} tayangan</strong></div>`;}).join(''):'<p class="field-help">Belum ada tayangan yang tercatat pada periode ini.</p>';
     $('#statistics-data').hidden=false;
    }catch(error){$('#statistics-error').textContent=error.message;$('#statistics-error').hidden=false;$('#statistics-data').hidden=true;}
-   finally{if(current===sequence){$('#statistics-data').removeAttribute('aria-busy');$('#statistics-refresh').disabled=false;$('#statistics-period').disabled=false;}}
+   finally{loading?.finish();if(current===sequence){$('#statistics-data').removeAttribute('aria-busy');$('#statistics-refresh').disabled=false;$('#statistics-period').disabled=false;}}
   }
   $('#statistics-period').addEventListener('change',load);$('#statistics-refresh').addEventListener('click',load);await load();return;
  }

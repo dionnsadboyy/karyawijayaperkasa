@@ -1,0 +1,40 @@
+/* Dion revisions preserve the approved KWP palette and section order. */
+.cover-actions {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  align-items: end;
+  gap: 16px;
+}
+.cover-actions .cover-service-link {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 1px solid #ffffffa6;
+  border-radius: 6px;
+  background: #142c3ed9;
+  color: #fff;
+  text-decoration: none;
+  backdrop-filter: blur(6px);
+  transition: background .25s, border-color .25s;
+}
+.cover-actions .cover-service-link:hover { background: #055fae; border-color: #fff; }
+.career-title-line { display: block; }
+.career-intro { position: relative; overflow: hidden; }
+.job-card { transition: box-shadow .35s, border-color .35s, transform .35s; }
+@media (hover:hover) {
+  .job-card:hover { transform: translateY(-5px); border-color: #98c5d3; box-shadow: 0 16px 34px #163c501a; }
+}
+.kwp-page-loading .project-hero-copy,
+.kwp-page-loading .project-hero > img { animation-play-state: paused !important; }
+@media (max-width:700px) {
+  .cover-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cover-actions .button { align-self: stretch; width: 100%; margin-top: 20px; padding-inline: 10px; min-width: 0; }
+  .cover-actions .cover-service-link { grid-column: 1 / -1; margin-top: 4px; padding: 11px 16px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .job-card, .cover-actions .cover-service-link { transition: none; }
+  .job-card:hover { transform: none; }
+}

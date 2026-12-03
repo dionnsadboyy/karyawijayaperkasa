@@ -1,0 +1,39 @@
+revisi dion final | 4 desember 2026
+
+sudah dikerjakan
+1. tombol hero: minta penawaran dan lihat proyek tetap di kiri. layanan kami pindah ke kanan pada desktop. ukuran hp memakai dua tombol utama dan layanan di baris berikutnya.
+2. statistik: penjelasan pengecualian admin dan tombol periksa browser di halaman statistik. pemeriksaan tidak membuat kunjungan buatan. id acak punya fallback aman, penyimpanan yang diblokir memakai id sementara, dan pengiriman gagal dicoba ulang terbatas memakai id event yang sama agar tidak dobel.
+3. karier: animasi judul, deskripsi, tombol, judul daftar, kartu lowongan, detail posisi, dan panel lamaran. animasi mulai setelah loading selesai. gerak minimal tetap dihormati.
+4. loading: logo dua garis sesuai preview yang disetujui. gambar sekali, lalu kilau berulang selama proses berjalan. terpasang pada halaman umum/admin, pengiriman penawaran/lamaran, dan muat ulang statistik. loading baru mengulang gambar dari awal. ada batas waktu, pemulihan fokus, dan penguncian scroll selama overlay tampil.
+
+cara pakai paket update
+- ekstrak zip update ke folder sementara.
+- salin folder admin, assets, serta file html dan _worker.js ke root project kwp yang sekarang. pilih replace untuk file yang sama.
+- sertakan file baru dari paket. jangan hanya mengganti css.
+- commit dan push ke github seperti biasa. cloudflare pages menggunakan deployment dari github.
+- tidak perlu git apply atau patch integrasi d1 yang lama.
+- tidak ada migrasi sql baru. jangan impor ulang schema, konten, foto, atau akun admin.
+- database d1, binding, dan secrets cloudflare tetap memakai konfigurasi yang sekarang.
+
+paket project lengkap
+- berisi source dan aset terbaru jika ingin memakai salinan project lengkap.
+- paket update lebih kecil untuk project p2 yang sudah ada. cukup pilih salah satu paket.
+- paket tidak membawa database atau akun contoh. lowongan dan formulir uji hanya ada di lingkungan pengecekan sementara.
+
+hasil pengecekan
+- 111 tes proyek lulus.
+- 10 cek loader lulus, termasuk gambar sekali, kilau, proses bersamaan, batas waktu, restart, pemulihan fokus/scroll, dan fallback.
+- tampilan desktop dan lebar hp diperiksa di chrome. tidak ada scroll horizontal pada beranda dan karier.
+- kunjungan umum chrome tercatat. kunjungan saat login admin dikecualikan dan penjelasannya muncul di pemeriksaan browser.
+- formulir penawaran diperiksa dari isi, kirim, muncul loading, konfirmasi tersimpan, sampai tombol aktif kembali.
+- validasi tanda tangan sesi diperketat untuk menolak representasi base64 yang tidak kanonis. sesi asli yang valid tetap berjalan.
+
+catatan statistik
+- kemungkinan penyebab chrome sebelumnya tidak tercatat: sesi admin masih aktif, pilihan privasi, atau kegagalan pengiriman. penyebab pada perangkat dion belum bisa dipastikan tanpa pemeriksaan browser itu sendiri.
+- buka admin > statistik > kenapa kunjungan browser saya belum tercatat? > periksa browser ini.
+- untuk uji sebagai pengunjung umum, gunakan jendela samaran tanpa login admin. do not track dan pilihan nonaktif tetap dihormati.
+- jika penyimpanan lokal diblokir, statistik memakai id sementara dan pengunjung unik dapat terhitung ulang.
+
+status
+- perubahan sudah dibuat dan diuji pada source berdasarkan github main 1e7ed63.
+- belum di-push dan belum mengganti website produksi.

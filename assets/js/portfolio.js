@@ -7,13 +7,20 @@
   if(!cms&&/^[a-z]\d{2}$/.test(source))return 'assets/images/'+source+'.webp';
   return typeof source==='string'&&(/^(?:\/assets\/images\/[\w.-]+\.(?:webp|png|jpg|jpeg)|\/api\/media\/[a-f0-9-]+\.(?:webp|png|jpg))$/.test(source)||/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(source))?source:'';
  };
+ const revealed = new WeakSet();
  function reveal(root){
   if(!root||!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const items=[...root.querySelectorAll('[data-p1-reveal]')];
-  const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('p1-visible');observer.unobserve(entry.target);}},{threshold:.08});
-  for(const [i,item] of items.entries()){item.style.setProperty('--p1-delay',`${Math.min(i*.16,.64)}s`);item.classList.add('p1-reveal');observer.observe(item);}
-  root.addEventListener('focusin',()=>items.forEach(item=>item.classList.add('p1-visible')));
+  const begin=()=>{
+   if(!root.isConnected)return;
+   const items=[...root.querySelectorAll('[data-p1-reveal]')].filter(item=>!revealed.has(item));
+   if(!items.length)return;
+   const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('p1-visible');observer.unobserve(entry.target);}},{threshold:.08});
+   for(const [i,item] of items.entries()){revealed.add(item);item.style.setProperty('--p1-delay',`${Math.min(i*.16,.64)}s`);item.classList.add('p1-reveal');observer.observe(item);}
+   root.addEventListener('focusin',()=>items.forEach(item=>item.classList.add('p1-visible')));
+  };
+  if(window.KWP_PAGE_READY)window.KWP_PAGE_READY.then(begin);else begin();
  }
+
  window.KWPView={esc,known,photo,reveal};
  (async()=>{
   await window.KWP_CMS_READY;

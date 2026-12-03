@@ -30,6 +30,7 @@
   const payload=Object.fromEntries(new FormData(form));
   for(const key of ['nama','deskripsi_kebutuhan']){if(!payload[key].trim()){form.elements[key].setCustomValidity('Kolom ini wajib diisi.');form.elements[key].reportValidity();return;}}
   busy=true;button.disabled=true;form.setAttribute('aria-busy','true');button.textContent='Mengirim permintaan...';status.textContent='';status.className='';
+  const loading=window.KWPLoader?.start({label:'mengirim permintaan',maxDuration:18000});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   try{
    const response=await fetch('/api/public/penawaran',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
@@ -38,7 +39,7 @@
    if(!result.ok||!/^\d+$/.test(String(result.id)))throw new Error('Konfirmasi pengiriman belum diterima. Silakan hubungi tim KWP.');
    form.reset();status.className='quote-success';status.textContent=`Permintaan #${result.id} berhasil diterima. Tim KWP akan menghubungi nomor WhatsApp Anda.`;
   }catch(error){status.className='quote-error';status.textContent=error.name==='AbortError'?'Konfirmasi pengiriman belum diterima. Hubungi WhatsApp KWP sebelum mengirim ulang.':error.message||'Jaringan bermasalah. Isi formulir tetap tersimpan di halaman ini.';}
-  finally{clearTimeout(timer);busy=false;button.disabled=false;button.textContent='Kirim permintaan penawaran ↗';form.removeAttribute('aria-busy');status.focus({preventScroll:true});}
+  finally{clearTimeout(timer);loading?.finish();await loading?.finished;busy=false;button.disabled=false;button.textContent='Kirim permintaan penawaran ↗';form.removeAttribute('aria-busy');status.focus({preventScroll:true});}
  });
  form.addEventListener('input',event=>event.target.setCustomValidity?.(''));
 })();

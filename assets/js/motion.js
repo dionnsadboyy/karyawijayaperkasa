@@ -2,6 +2,7 @@
 (async () => {
   'use strict';
   await window.KWP_CMS_READY;
+  await window.KWP_PAGE_READY;
   const desktop = matchMedia('(min-width: 1101px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = 'cubic-bezier(.22,1,.36,1)';

@@ -28,3 +28,6 @@
 @media(max-width:1000px){.statistics-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.statistics-cards{grid-template-columns:1fr}.statistics-actions{width:100%;flex-wrap:wrap}.statistics-chart{gap:3px}.stat-column small{font-size:.67rem}.stat-column-value{font-size:.67rem}.statistics-values .table-scroll{margin-inline:-10px}.statistics-note{padding:20px}.page-heading:has(.statistics-actions){flex-wrap:wrap}}
 
 .stat-column-value{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+
+/* Browser diagnosis does not create synthetic statistics events. */
+.statistics-diagnostics{margin-bottom:24px}.statistics-diagnostics summary{cursor:pointer;font-weight:700;min-height:36px}.statistics-diagnostics p{margin-top:12px;line-height:1.65;color:#536873}.statistics-diagnostics .button{margin-top:16px}.statistics-diagnostics #statistics-browser-result:empty{display:none}

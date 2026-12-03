@@ -12,7 +12,7 @@
    if(list){
     document.querySelector('#jobs-count').textContent=data.lowongan.length+' lowongan terbuka';
     list.innerHTML=data.lowongan.length?data.lowongan.map(job=>`<article class="job-card" data-p1-reveal><div class="job-card-top"><span>${esc(job.tipe)}</span><small>${esc(job.lokasi||'Lokasi mengikuti informasi posisi')}</small></div><h3><a href="detail-lowongan.html?id=${encodeURIComponent(job.id)}">${esc(job.posisi)}</a></h3>${job.deskripsi?`<p>${esc(job.deskripsi.slice(0,200))}${job.deskripsi.length>200?'…':''}</p>`:''}<div class="job-card-bottom"><span>Batas lamaran<br><strong>${esc(date(job.batas_lamaran))}</strong></span><a class="button secondary-button" href="detail-lowongan.html?id=${encodeURIComponent(job.id)}">Lihat posisi</a></div></article>`).join(''):'<div class="career-empty"><h3>Saat ini belum ada lowongan yang dibuka.</h3><p>Silakan kunjungi kembali halaman ini untuk informasi berikutnya.</p></div>';
-    window.KWPView.reveal(document.querySelector('.career-list'));return;
+    return;
    }
    const requested=new URLSearchParams(location.search).get('id'),job=data.lowongan.find(item=>String(item.id)===requested);
    if(!job){unavailable('Lowongan tidak tersedia','Posisi ini sudah ditutup atau tidak ditemukan. Lihat lowongan lain yang masih terbuka.');return;}
@@ -37,6 +37,7 @@
    for(const key of ['nama','email'])if(!form.elements[key].value.trim())form.elements[key].setCustomValidity('Kolom ini wajib diisi.');
    if(!form.reportValidity())return;const file=fileInput.files?.[0];if(!file||file.size>1500000||!/\.pdf$/i.test(file.name)){fileInput.setCustomValidity('Pilih CV PDF maksimal 1,5 MB.');fileInput.reportValidity();return;}
    busy=true;button.disabled=true;button.textContent='Mengirim lamaran...';status.textContent='';status.className='';form.setAttribute('aria-busy','true');
+   const loading=window.KWPLoader?.start({label:'mengirim lamaran',maxDuration:35000});
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
    try{
     const cv=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('CV belum dapat dibaca. Pilih ulang berkas.'));reader.readAsDataURL(file);});
@@ -45,7 +46,7 @@
     if(!response.ok)throw new Error(result.error||'Lamaran belum berhasil dikirim.');if(!result.ok||!/^\d+$/.test(String(result.id)))throw new Error('Konfirmasi penyimpanan belum diterima.');
     status.className='quote-success';status.textContent=`Lamaran #${result.id} berhasil diterima untuk posisi ${job.posisi}. Tim KWP akan menghubungi Anda jika diperlukan proses berikutnya.`;form.reset();code=crypto.randomUUID();
    }catch(error){status.className='quote-error';status.textContent=error.name==='AbortError'?'Konfirmasi belum diterima. Anda dapat mencoba lagi dengan isian yang sama; pengiriman ulang tidak membuat lamaran ganda.':error.message;}
-   finally{clearTimeout(timer);busy=false;button.disabled=false;button.textContent='Kirim lamaran';form.removeAttribute('aria-busy');status.focus({preventScroll:true});}
+   finally{clearTimeout(timer);loading?.finish();await loading?.finished;busy=false;button.disabled=false;button.textContent='Kirim lamaran';form.removeAttribute('aria-busy');status.focus({preventScroll:true});}
   });
  }
 })();

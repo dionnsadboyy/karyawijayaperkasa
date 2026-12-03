@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-04",
+  "base_commit": "1e7ed634147fe3abf97b1c08e8d7d2c56b154411",
+  "status": "passed",
+  "requires_sql_migration": false,
+  "project_tests": {
+    "passed": 111,
+    "failed": 0,
+    "command": "KWP_DOM_TEST_MODULE=<installed happy-dom path> node --test tests/*.test.mjs"
+  },
+  "loader_tests": {
+    "passed": 10,
+    "failed": 0,
+    "native_canvas_render": true,
+    "scroll_lock_restore": true
+  },
+  "schema_sha256": "fef3c36b2a9154dd13a08bdbb777a61847391a67d8e153784c3736295bbccf84",
+  "browser_qa": {
+    "environment": "isolated local preview with in-memory SQLite, same Worker code; no production writes",
+    "browser": "Chrome",
+    "desktop": {
+      "hero_primary_actions_left": true,
+      "services_action_right": true
+    },
+    "mobile": {
+      "test_frame_width": 390,
+      "actual_client_width": 375,
+      "document_scroll_width": 375,
+      "horizontal_overflow": false
+    },
+    "careers": [
+      "loader draw and shimmer",
+      "intro title split into two accessible visual lines",
+      "paragraph/button staging",
+      "job cards",
+      "job detail and application panel"
+    ],
+    "statistics": [
+      "5 anonymous page views from one Chrome browser recorded before login",
+      "admin session detected by read-only diagnostic",
+      "public visit with admin session left page-view count at zero in fresh QA database"
+    ],
+    "quotation": [
+      "loading indicator shown on submit",
+      "server receipt #1 received",
+      "overlay removed",
+      "submit button enabled again"
+    ],
+    "admin_loading": [
+      "initial statistics page overlay dismissed after data ready",
+      "refresh started a new logo cycle",
+      "overlay removed and refresh button enabled again"
+    ]
+  },
+  "additional_fix": "reject noncanonical base64url session signatures found by the existing authentication regression test",
+  "deployment": "not pushed or deployed; prepared for existing GitHub to Cloudflare Pages flow"
+}

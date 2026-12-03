@@ -129,3 +129,12 @@ test('P1 project metadata is rendered on the server for link previews and indexe
   await app.request('/api/admin/proyek/1',{method:'PUT',cookie:app.cookie,data:{...project,layanan_id:1,aktif:false}});assert.equal((await app.request('/detail-proyek?id=1')).status,404);
  }finally{app.sqlite.close();}
 });
+
+test('session verification rejects alternate base64url padding bits of an otherwise identical signature',async()=>{
+ const app=await initialized();const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+ const [payload,signature]=app.cookie.split('.'),last=alphabet.indexOf(signature.at(-1));
+ assert.equal(last%4,0);const alternate=signature.slice(0,-1)+alphabet[last+1];
+ assert.deepEqual(Buffer.from(signature,'base64url'),Buffer.from(alternate,'base64url'));
+ assert.equal((await app.request('/api/admin/data',{cookie:payload+'.'+alternate})).status,401);
+ assert.equal((await app.request('/api/admin/data',{cookie:app.cookie})).status,200);
+});
